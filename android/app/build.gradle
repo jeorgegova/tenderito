@@ -55,6 +55,9 @@ react {
 //
 //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
 // hermesFlags = ["-O", "-output-source-map"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
 }
 
 /**
@@ -85,8 +88,8 @@ android {
         applicationId 'com.tenderito'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName '1.0.12'
+        versionCode 13
+        versionName '1.0.13'
         multiDexEnabled true
 
         externalNativeBuild {
@@ -146,5 +149,4 @@ dependencies {
     }
 }
 
-apply from: file('../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle'); applyNativeModulesAppBuildGradle(project)
 apply plugin: 'com.google.gms.google-services'

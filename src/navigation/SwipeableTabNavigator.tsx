@@ -39,8 +39,8 @@ export function SwipeableTabView({
   const { width } = useWindowDimensions();
   const { isSwipeEnabled, registerPagerRef } = useSwipeNavigation();
   const scrollViewRef = useRef<ScrollView>(null);
-  const isSwiping = useRef(false);
-  const lastEmittedIndex = useRef(state.index);
+  const isUserDragging = useRef(false);
+  const lastLayoutWidth = useRef(width);
 
   useEffect(() => {
     registerPagerRef(scrollViewRef.current);
@@ -49,56 +49,62 @@ export function SwipeableTabView({
 
   // Sincronizar posición del ScrollView cuando cambia el índice por botón de tab o navegación programática
   useEffect(() => {
-    if (width > 0 && !isSwiping.current) {
+    if (width > 0 && !isUserDragging.current) {
       scrollViewRef.current?.scrollTo({
         x: state.index * width,
         animated: true,
       });
-      lastEmittedIndex.current = state.index;
     }
   }, [state.index, width]);
 
   // Manejador directo al pulsar un botón de la barra inferior MagnetTabBar
   const handleTabPress = useCallback(
     (index: number) => {
-      isSwiping.current = false;
+      isUserDragging.current = false;
       const targetRoute = state.routes[index];
-      if (width > 0 && scrollViewRef.current) {
-        scrollViewRef.current.scrollTo({
+      if (!targetRoute) {
+        return;
+      }
+      const event = navigation.emit({
+        type: 'tabPress',
+        target: targetRoute.key,
+        canPreventDefault: true,
+      });
+      if (!event.defaultPrevented && index !== state.index) {
+        navigation.navigate(targetRoute.name);
+      } else if (width > 0) {
+        scrollViewRef.current?.scrollTo({
           x: index * width,
           animated: true,
         });
-        lastEmittedIndex.current = index;
-      }
-      if (targetRoute) {
-        navigation.emit({
-          type: 'tabPress',
-          target: targetRoute.key,
-          canPreventDefault: true,
-        });
-        navigation.navigate(targetRoute.name);
       }
     },
-    [width, state.routes, navigation],
+    [width, state.routes, state.index, navigation],
   );
 
   // Al redimensionar la pantalla o rotar, mantener en la pestaña activa sin saltos
   const handleLayout = useCallback(() => {
     registerPagerRef(scrollViewRef.current);
-    if (width > 0 && !isSwiping.current) {
-      scrollViewRef.current?.scrollTo({
-        x: state.index * width,
-        animated: false,
-      });
+    if (width > 0 && lastLayoutWidth.current !== width) {
+      lastLayoutWidth.current = width;
+      if (!isUserDragging.current) {
+        scrollViewRef.current?.scrollTo({
+          x: state.index * width,
+          animated: false,
+        });
+      }
     }
   }, [state.index, width, registerPagerRef]);
 
   const handleScrollBeginDrag = useCallback(() => {
-    isSwiping.current = true;
+    isUserDragging.current = true;
   }, []);
 
   const handleScrollEndDrag = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!isUserDragging.current || width <= 0) {
+        return;
+      }
       const offsetX = e.nativeEvent.contentOffset.x;
       const pageIndex = Math.round(offsetX / width);
       const clampedIndex = Math.max(0, Math.min(pageIndex, state.routes.length - 1));
@@ -106,9 +112,8 @@ export function SwipeableTabView({
 
       // Si la velocidad es mínima o nula, no habrá evento de inercia posterior
       if (vx < 0.1) {
-        isSwiping.current = false;
+        isUserDragging.current = false;
         if (clampedIndex !== state.index) {
-          lastEmittedIndex.current = clampedIndex;
           const targetRoute = state.routes[clampedIndex];
           navigation.emit({
             type: 'tabPress',
@@ -124,15 +129,16 @@ export function SwipeableTabView({
 
   const handleMomentumScrollEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      isSwiping.current = false;
+      if (!isUserDragging.current || width <= 0) {
+        return;
+      }
+      isUserDragging.current = false;
       const offsetX = e.nativeEvent.contentOffset.x;
       const pageIndex = Math.round(offsetX / width);
       const clampedIndex = Math.max(0, Math.min(pageIndex, state.routes.length - 1));
 
       if (clampedIndex !== state.index) {
-        lastEmittedIndex.current = clampedIndex;
         const targetRoute = state.routes[clampedIndex];
-        // Emite el evento tabPress correspondiente para permitir useScrollToTop y listeners
         navigation.emit({
           type: 'tabPress',
           target: targetRoute.key,
