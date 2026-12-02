@@ -16,10 +16,11 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
+import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { showToast } from '../components/ui/Toast';
 import { useResponsive } from '../hooks/useResponsive';
-import { customerAuthEmail } from '../lib/customerAuth';
+import { customerAuthEmail, getFriendlyActivationError } from '../lib/customerAuth';
 import { supabase } from '../lib/supabase';
 import { findCustomerForActivation } from '../services/customerPortal';
 import { Colors } from '../theme';
@@ -31,6 +32,7 @@ export function CustomerRegisterScreen({ navigation }: any) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [customer, setCustomer] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
@@ -168,7 +170,7 @@ export function CustomerRegisterScreen({ navigation }: any) {
     } catch (error: any) {
       showAlert({
         title: 'No se pudo consultar',
-        message: error?.message ?? 'Intenta de nuevo',
+        message: getFriendlyActivationError(error?.message),
         type: 'destructive',
       });
     } finally {
@@ -190,6 +192,37 @@ export function CustomerRegisterScreen({ navigation }: any) {
       return showAlert({
         title: 'Verifica los campos',
         message: firstError,
+        type: 'warning',
+      });
+    }
+
+    if (customer?.phone_masked === 'Sin teléfono') {
+      return showAlert({
+        title: 'Sin celular registrado',
+        message:
+          'Tu ficha en la tienda aún no tiene un número de celular registrado. Pídele a tu tendero que agregue tu celular para poder activar tu cuenta.',
+        type: 'warning',
+      });
+    }
+
+    const cleanInputPhone = phone.replace(/\D/g, '');
+    const maskedPrefix = (customer?.phone_masked || '').replace(/\D/g, '');
+    if (
+      maskedPrefix.length >= 4 &&
+      !cleanInputPhone.startsWith(maskedPrefix) &&
+      !(`57${cleanInputPhone}`).startsWith(maskedPrefix)
+    ) {
+      return showAlert({
+        title: 'Celular no coincide',
+        message: `El número que ingresaste no coincide con el celular registrado en la tienda (empieza por ${customer.phone_masked}). Verifica el número o pídele a tu tendero que lo actualice.`,
+        type: 'warning',
+      });
+    }
+
+    if (!acceptedPrivacy) {
+      return showAlert({
+        title: 'Políticas de privacidad',
+        message: 'Debes aceptar las Políticas de privacidad para activar tu cuenta.',
         type: 'warning',
       });
     }
@@ -238,7 +271,7 @@ export function CustomerRegisterScreen({ navigation }: any) {
       }
       return showAlert({
         title: 'No se pudo activar',
-        message: error?.message ?? 'Intenta de nuevo',
+        message: getFriendlyActivationError(error?.message, customer?.phone_masked),
         type: 'destructive',
       });
     }
@@ -321,7 +354,7 @@ export function CustomerRegisterScreen({ navigation }: any) {
           <Input
             label="Número de identificación"
             value={document}
-            onChangeText={setDocument}
+            onChangeText={t => setDocument(t.replace(/\D/g, ''))}
             onBlur={() => handleBlur('document')}
             error={touched.document ? errors.document : undefined}
             keyboardType="number-pad"
@@ -394,10 +427,15 @@ export function CustomerRegisterScreen({ navigation }: any) {
                 onSubmitEditing={activate}
               />
 
+              <PrivacyPolicyConsent
+                accepted={acceptedPrivacy}
+                onToggle={setAcceptedPrivacy}
+              />
+
               <Button
                 title={loading ? 'Activando cuenta…' : 'Activar mi cuenta'}
                 onPress={activate}
-                disabled={loading}
+                disabled={loading || !acceptedPrivacy}
               />
             </View>
           )}

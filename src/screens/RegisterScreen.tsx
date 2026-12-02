@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
+import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { useResponsive } from '../hooks/useResponsive';
 import { supabase } from '../lib/supabase';
@@ -28,6 +29,7 @@ export function RegisterScreen({ navigation }: any) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Validación estilo Formik (touched + errors en tiempo real)
@@ -116,6 +118,14 @@ export function RegisterScreen({ navigation }: any) {
         type: 'warning',
       });
     }
+    if (!acceptedPrivacy) {
+      return showAlert({
+        title: 'Políticas de privacidad',
+        message: 'Debes aceptar las Políticas de privacidad para crear tu tienda.',
+        type: 'warning',
+      });
+    }
+
     setLoading(true);
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const { data, error } = await supabase.auth.signUp({
@@ -286,10 +296,15 @@ export function RegisterScreen({ navigation }: any) {
             onSubmitEditing={onRegister}
           />
 
+          <PrivacyPolicyConsent
+            accepted={acceptedPrivacy}
+            onToggle={setAcceptedPrivacy}
+          />
+
           <Button
             title={loading ? 'Creando tienda…' : 'Crear mi tienda gratis'}
             onPress={onRegister}
-            disabled={loading}
+            disabled={loading || !acceptedPrivacy}
           />
 
           <View style={styles.loginRow}>
