@@ -21,6 +21,8 @@ import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
 import { customerAuthEmail } from '../lib/customerAuth';
 import { Colors } from '../theme';
+import { getSupportWhatsApp } from '../services/plans';
+import { Linking } from 'react-native';
 import { useResponsive } from '../hooks/useResponsive';
 import { getAppVersion } from '../services/deviceService';
 
@@ -239,6 +241,23 @@ export function LoginScreen({ route, navigation }: any) {
               <Text style={styles.trustText}>Funciona sin internet</Text>
             </View>
           </View>
+          <Pressable
+            onPress={async () => {
+              const phone = await getSupportWhatsApp();
+              const msg = encodeURIComponent('Hola, necesito ayuda para ingresar a Tenderito.');
+              Linking.openURL(`https://wa.me/${phone}?text=${msg}`);
+            }}
+            style={{ paddingVertical: 6 }}>
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontWeight: '700',
+                color: Colors.primary,
+                textDecorationLine: 'underline',
+              }}>
+              ¿Necesitas ayuda? Contactar con soporte
+            </Text>
+          </Pressable>
           <Text style={styles.versionText}>Versión {appVersion}</Text>
         </View>
       </KeyboardAwareScrollView>

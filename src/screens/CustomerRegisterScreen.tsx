@@ -48,14 +48,17 @@ export function CustomerRegisterScreen({ navigation }: any) {
 
   const errors = useMemo(() => {
     const errs: Record<string, string> = {};
-    if (!document.trim()) {
+    const cleanDoc = document.trim().replace(/\D/g, '');
+    if (!cleanDoc) {
       errs.document = 'Ingresa tu cédula';
+    } else if (cleanDoc.length > 12) {
+      errs.document = 'El documento debe tener máximo 12 dígitos';
     }
     const cleanPhone = phone.trim().replace(/\D/g, '');
     if (!phone.trim()) {
       errs.phone = 'Ingresa tu número celular';
-    } else if (cleanPhone.length < 10) {
-      errs.phone = 'El celular debe tener al menos 10 dígitos';
+    } else if (cleanPhone.length < 10 || cleanPhone.length > 12) {
+      errs.phone = 'El celular debe tener entre 10 y 12 dígitos';
     }
     if (!password) {
       errs.password = 'La contraseña es requerida';
@@ -354,10 +357,11 @@ export function CustomerRegisterScreen({ navigation }: any) {
           <Input
             label="Número de identificación"
             value={document}
-            onChangeText={t => setDocument(t.replace(/\D/g, ''))}
+            onChangeText={t => setDocument(t.replace(/\D/g, '').slice(0, 12))}
             onBlur={() => handleBlur('document')}
             error={touched.document ? errors.document : undefined}
             keyboardType="number-pad"
+            maxLength={12}
             placeholder="Tu cédula"
           />
 
@@ -388,10 +392,11 @@ export function CustomerRegisterScreen({ navigation }: any) {
                 ref={phoneRef}
                 label="Confirma tu teléfono"
                 value={phone}
-                onChangeText={setPhone}
+                onChangeText={t => setPhone(t.replace(/\D/g, '').slice(0, 12))}
                 onBlur={() => handleBlur('phone')}
                 error={touched.phone ? errors.phone : undefined}
                 keyboardType="phone-pad"
+                maxLength={12}
                 placeholder="Ingresa tu celular"
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}

@@ -1302,12 +1302,12 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                   }}>
                   <Text style={styles.emptyActionBtnText}>Limpiar búsqueda</Text>
                 </TouchableOpacity>
-              ) : selectedMonth !== 'all' && allMovements.length > 0 ? (
+              ) : selectedMonth !== 'all' ? (
                 <TouchableOpacity
                   style={styles.emptyActionBtn}
-                  onPress={() => setSelectedMonth('all')}>
+                  onPress={() => setIsMonthModalVisible(true)}>
                   <Text style={styles.emptyActionBtnText}>
-                    Ver historial completo ({allMovements.length})
+                    Seleccionar otro mes
                   </Text>
                 </TouchableOpacity>
               ) : null}

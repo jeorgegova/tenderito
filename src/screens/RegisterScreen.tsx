@@ -52,8 +52,8 @@ export function RegisterScreen({ navigation }: any) {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     if (!cleanPhone) {
       errs.phone = 'El teléfono de contacto es requerido';
-    } else if (cleanPhone.length < 7) {
-      errs.phone = 'Ingresa un número de teléfono válido (mínimo 7 dígitos)';
+    } else if (cleanPhone.length < 10 || cleanPhone.length > 12) {
+      errs.phone = 'El celular debe tener entre 10 y 12 dígitos';
     }
     if (!merchantName.trim()) {
       errs.merchantName = 'Tu nombre completo es requerido';
@@ -235,10 +235,11 @@ export function RegisterScreen({ navigation }: any) {
             ref={phoneRef}
             label="Teléfono de contacto"
             value={phone}
-            onChangeText={t => setPhone(t.replace(/[^0-9]/g, ''))}
+            onChangeText={t => setPhone(t.replace(/[^0-9]/g, '').slice(0, 12))}
             onBlur={() => handleBlur('phone')}
             error={touched.phone ? errors.phone : undefined}
             keyboardType="phone-pad"
+            maxLength={12}
             placeholder="Ej: 300 123 4567"
             returnKeyType="next"
             onSubmitEditing={() => merchantNameRef.current?.focus()}

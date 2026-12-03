@@ -452,10 +452,22 @@ export function StoreStatusViewerModal({
                       <View style={styles.sheetItemRight}>
                         <Ionicons name="time-outline" size={14} color={Colors.textSecondary} />
                         <Text style={styles.sheetTimeText}>
-                          {new Date(v.viewed_at).toLocaleTimeString('es-CO', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {(() => {
+                            const d = new Date(v.viewed_at);
+                            if (Number.isNaN(d.getTime())) return '';
+                            const now = new Date();
+                            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                            const dateStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                            const diffDays = Math.round((todayStart - dateStart) / 86400000);
+                            if (diffDays <= 0) {
+                              return d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+                            }
+                            if (diffDays === 1) {
+                              return 'Visto hace 1 día';
+                            }
+                            const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+                            return `${d.getDate()}-${months[d.getMonth()]}`;
+                          })()}
                         </Text>
                       </View>
                     </View>

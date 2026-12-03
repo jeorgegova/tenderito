@@ -1124,12 +1124,12 @@ export function CustomerHomeScreen() {
                       Limpiar búsqueda
                     </Text>
                   </TouchableOpacity>
-                ) : selectedMonth !== 'all' && storeMovements.length > 0 ? (
+                ) : selectedMonth !== 'all' ? (
                   <TouchableOpacity
                     style={styles.emptyActionBtn}
-                    onPress={() => handleSelectMonth('all')}>
+                    onPress={handleOpenMonthPicker}>
                     <Text style={styles.emptyActionBtnText}>
-                      Ver historial completo ({storeMovements.length})
+                      Seleccionar otro mes
                     </Text>
                   </TouchableOpacity>
                 ) : null}

@@ -1,6 +1,7 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {BackHandler, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import { getSupportWhatsApp } from '../services/plans';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import {useFocusEffect, useScrollToTop} from '@react-navigation/native';
 import {Button} from '../components/ui/Button';
@@ -500,6 +501,24 @@ export function ProfileScreen({navigation}: any) {
         ) : null}
 
         <Button title="Cerrar sesión" icon="logout" variant="secondary" onPress={logout} style={styles.logout} />
+
+        <TouchableOpacity
+          onPress={async () => {
+            const phone = await getSupportWhatsApp();
+            const msg = encodeURIComponent('Hola, necesito ayuda con mi cuenta en Tenderito.');
+            Linking.openURL(`https://wa.me/${phone}?text=${msg}`);
+          }}
+          style={{ alignSelf: 'center', paddingVertical: 10 }}>
+          <Text
+            style={{
+              fontSize: 12.5,
+              fontWeight: '700',
+              color: Colors.primary,
+              textDecorationLine: 'underline',
+            }}>
+            ¿Necesitas ayuda? Contactar con soporte
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <EditStoreModal
