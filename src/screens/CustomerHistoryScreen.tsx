@@ -55,6 +55,11 @@ export function CustomerHistoryScreen({ route }: any) {
   const history = useQuery({
     queryKey: ['customer-global-history', id],
     queryFn: () => fetchGlobalCustomerHistory(id),
+    retry: false,
+    networkMode: 'always',
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
   const stores = history.data?.stores ?? [];
   const credits = history.data?.credits ?? [];
@@ -111,7 +116,8 @@ export function CustomerHistoryScreen({ route }: any) {
             </View>
 
             {/* Resumen total */}
-            <Card style={styles.totalCard}>
+            {!history.isError ? (
+              <Card style={styles.totalCard}>
               <View style={styles.totalRow}>
                 <View style={styles.totalIcon}>
                   <MonochromeIcon name="wallet" color={Colors.primary} size={18} />
@@ -124,9 +130,10 @@ export function CustomerHistoryScreen({ route }: any) {
                 </View>
               </View>
             </Card>
+            ) : null}
 
             {/* Valoración de hábitos de pago */}
-            {!history.isLoading ? (
+            {!history.isError && !history.isLoading ? (
               <Card
                 style={[
                   styles.ratingCard,
@@ -247,6 +254,29 @@ export function CustomerHistoryScreen({ route }: any) {
             {history.isLoading ? (
               <Card>
                 <Text style={styles.muted}>Cargando historial…</Text>
+              </Card>
+            ) : history.isError ? (
+              <Card style={{ alignItems: 'center', padding: 20, gap: 8 }}>
+                <Ionicons name="cloud-offline-outline" size={32} color={Colors.primary} />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: Colors.text, textAlign: 'center' }}>
+                  Se requiere conexión a internet
+                </Text>
+                <Text style={{ fontSize: 13, color: Colors.textSecondary, textAlign: 'center' }}>
+                  Conéctate a internet para consultar el historial actualizado entre tiendas de este cliente.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => history.refetch()}
+                  style={{
+                    marginTop: 6,
+                    paddingVertical: 9,
+                    paddingHorizontal: 20,
+                    borderRadius: 10,
+                    backgroundColor: Colors.primary,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
+                    Reintentar
+                  </Text>
+                </TouchableOpacity>
               </Card>
             ) : stores.length === 0 ? (
               <Card style={styles.emptyCard}>

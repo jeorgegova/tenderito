@@ -72,6 +72,17 @@ export async function fetchSubscriptionPlans(): Promise<SubscriptionPlanItem[]> 
  */
 export async function getSupportWhatsApp(): Promise<string> {
   try {
+    const { data, error } = await supabase
+      .from('app_config')
+      .select('value')
+      .eq('key', 'support_whatsapp')
+      .maybeSingle();
+    if (!error && data?.value && String(data.value).trim().length > 0) {
+      return String(data.value).trim();
+    }
+  } catch (_e) {}
+
+  try {
     const db = await getDbConnection();
     const phone = await getConfigParam(db, 'support_whatsapp');
     if (phone && phone.trim().length > 0) {

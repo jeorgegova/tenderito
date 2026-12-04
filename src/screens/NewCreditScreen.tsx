@@ -527,18 +527,20 @@ export function NewCreditScreen({route, navigation}: any) {
       <View
         style={[
           styles.footer,
-          {paddingBottom: Math.max(insets.bottom, 12) + 8},
+          {paddingBottom: Math.max(insets.bottom, 10)},
         ]}>
+        <Button
+          title="Cancelar"
+          variant="ghost"
+          onPress={() => navigation.goBack()}
+          style={{flex: 0.42}}
+        />
         <Button
           title={mutation.isPending ? 'Guardando…' : 'Guardar fiado'}
           icon="check"
           onPress={onSave}
           disabled={mutation.isPending || creditBlocked || !numericAmount || !customer_id}
-        />
-        <Button
-          title="Cancelar"
-          variant="ghost"
-          onPress={() => navigation.goBack()}
+          style={{flex: 1}}
         />
       </View>
 
@@ -562,9 +564,12 @@ const styles = StyleSheet.create({
   sheet: {flex: 1, backgroundColor: Colors.background, position: 'relative'},
   content: {paddingHorizontal: 20, paddingTop: 16, paddingBottom: 48, gap: 14},
   footer: {
-    padding: 16,
-    paddingBottom: 26,
-    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    gap: 10,
     backgroundColor: Colors.card,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,

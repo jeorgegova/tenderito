@@ -1760,6 +1760,22 @@ export function CustomerHomeScreen() {
                 onPress={handleLogout}
                 style={styles.footerLogoutBtn}
               />
+              <TouchableOpacity
+                onPress={() => {
+                  const msg = encodeURIComponent('Hola, necesito ayuda con mi cuenta de cliente en Tenderito.');
+                  Linking.openURL(`https://wa.me/573128470944?text=${msg}`);
+                }}
+                style={{ alignSelf: 'center', paddingVertical: 8 }}>
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: '700',
+                    color: Colors.primary,
+                    textDecorationLine: 'underline',
+                  }}>
+                  ¿Necesitas ayuda? Contactar con soporte
+                </Text>
+              </TouchableOpacity>
             </View>
           }
         />

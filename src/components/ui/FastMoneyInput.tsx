@@ -68,6 +68,7 @@ export const FastMoneyInput = forwardRef<TextInput, FastMoneyInputProps>(
       if (formatted !== lastEmittedRef.current) {
         lastEmittedRef.current = formatted;
         setText(formatted);
+        internalInputRef.current?.setNativeProps({ text: formatted });
       }
     }, [value]);
 
@@ -78,6 +79,9 @@ export const FastMoneyInput = forwardRef<TextInput, FastMoneyInputProps>(
       if (!digitsOnly || digitsOnly === '0') {
         lastEmittedRef.current = '';
         setText('');
+        if (incoming !== '') {
+          internalInputRef.current?.setNativeProps({ text: '' });
+        }
         onChangeText?.('');
         onChangeAmount?.(0, '');
         return;
@@ -88,6 +92,9 @@ export const FastMoneyInput = forwardRef<TextInput, FastMoneyInputProps>(
 
       lastEmittedRef.current = formatted;
       setText(formatted);
+      if (formatted !== incoming) {
+        internalInputRef.current?.setNativeProps({ text: formatted });
+      }
       onChangeText?.(formatted);
       onChangeAmount?.(numeric, formatted);
     };
@@ -96,6 +103,7 @@ export const FastMoneyInput = forwardRef<TextInput, FastMoneyInputProps>(
       isInternalChangeRef.current = false;
       lastEmittedRef.current = '';
       setText('');
+      internalInputRef.current?.setNativeProps({ text: '' });
       onChangeText?.('');
       onChangeAmount?.(0, '');
     };
@@ -125,7 +133,7 @@ export const FastMoneyInput = forwardRef<TextInput, FastMoneyInputProps>(
           ) : null}
           <TextInput
             ref={internalInputRef}
-            value={text}
+            defaultValue={text}
             onChangeText={handleChangeText}
             keyboardType={Platform.OS === 'ios' ? 'number-pad' : 'numeric'}
             placeholder={placeholder}

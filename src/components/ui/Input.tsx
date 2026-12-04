@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import {Colors, Radius} from '../../theme';
+import {FormatMoney} from '../../utils/format';
 
 interface Props extends TextInputProps {
   label?: string;
@@ -18,6 +19,7 @@ interface Props extends TextInputProps {
   trailingElement?: React.ReactNode;
   onTrailingPress?: () => void;
   pill?: boolean;
+  currency?: boolean;
 }
 
 export const Input = forwardRef<TextInput, Props>(function Input(
@@ -29,9 +31,12 @@ export const Input = forwardRef<TextInput, Props>(function Input(
     trailingElement,
     onTrailingPress,
     pill,
+    currency,
     secureTextEntry,
     onFocus,
     onBlur,
+    value,
+    onChangeText,
     ...rest
   },
   ref,
@@ -79,6 +84,18 @@ export const Input = forwardRef<TextInput, Props>(function Input(
             onBlur?.(e);
           }}
           {...rest}
+          value={
+            currency
+              ? isFocused
+                ? String(value ?? '').replace(/\D/g, '')
+                : FormatMoney(String(value ?? ''))
+              : value
+          }
+          onChangeText={
+            currency
+              ? t => onChangeText?.(t.replace(/\D/g, ''))
+              : onChangeText
+          }
         />
         {trailingElement ? (
           <View style={{ marginLeft: 6 }}>{trailingElement}</View>

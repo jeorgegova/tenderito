@@ -22,7 +22,9 @@ export async function fetchProfile(): Promise<Profile | null> {
       .eq('id', user.id)
       .single();
 
-    if (error || !data) return null;
+    if (error || !data) {
+      return useStore.getState().profile ?? null;
+    }
 
     let mergedProfile: Profile = { ...data };
 

@@ -440,66 +440,24 @@ export async function updateCustomerAliasAndLimit(
 }
 
 export async function fetchGlobalCustomerHistory(customerId: string) {
-  // 1. Intentar obtener historial multi-tienda remoto si hay red
-  try {
-    const {data, error} = await supabase.rpc('get_customer_history', {
-      p_customer_id: customerId,
-    });
-    if (!error && data) {
-      const sanitizedStores = (data.stores || []).map((s: any) => ({
-        ...s,
-        last_movement:
-          s.last_movement && !String(s.last_movement).includes('infinity')
-            ? s.last_movement
-            : null,
-      }));
-      return {
-        ...data,
-        stores: sanitizedStores,
-      } as {stores: any[]; credits: any[]; payments: any[]};
-    }
-  } catch (_e) {}
+  // Historial multi-tienda requiere conexión a internet para mostrar datos reales actualizados
+  const {data, error} = await supabase.rpc('get_customer_history', {
+    p_customer_id: customerId,
+  });
+  if (error) throw error;
+  if (!data) throw new Error('No se pudo obtener el historial del cliente.');
 
-  // 2. Fallback Offline: Construir historial a partir de la base de datos local SQLite
-  try {
-    const db = await getDbConnection();
-    const activeStoreId = await getActiveStoreId();
-    const customerRows = await getData(
-      db,
-      'SELECT * FROM customers WHERE (local_id = ? OR server_id = ?) LIMIT 1;',
-      [customerId, customerId],
-    );
-
-    const creditsRows = await getData(
-      db,
-      'SELECT * FROM credits WHERE (customer_id = ? OR customer_id IN (SELECT local_id FROM customers WHERE server_id = ?)) ORDER BY created_at DESC;',
-      [customerId, customerId],
-    );
-
-    const paymentsRows = await getData(
-      db,
-      'SELECT * FROM payments WHERE (customer_id = ? OR customer_id IN (SELECT local_id FROM customers WHERE server_id = ?)) ORDER BY payment_date DESC;',
-      [customerId, customerId],
-    );
-
-    const cust = customerRows[0];
-    const storeObj = {
-      store_id: activeStoreId || 'local',
-      store_name: 'Mi Tienda',
-      current_balance: Number(cust?.current_balance || 0),
-      credit_limit: Number(cust?.credit_limit || 0),
-      alias: cust?.alias || null,
-      last_movement: creditsRows[0]?.created_at || paymentsRows[0]?.payment_date || null,
-    };
-
-    return {
-      stores: [storeObj],
-      credits: creditsRows,
-      payments: paymentsRows,
-    };
-  } catch (_localErr) {
-    return {stores: [], credits: [], payments: []};
-  }
+  const sanitizedStores = (data.stores || []).map((s: any) => ({
+    ...s,
+    last_movement:
+      s.last_movement && !String(s.last_movement).includes('infinity')
+        ? s.last_movement
+        : null,
+  }));
+  return {
+    ...data,
+    stores: sanitizedStores,
+  } as {stores: any[]; credits: any[]; payments: any[]};
 }
 
 /**

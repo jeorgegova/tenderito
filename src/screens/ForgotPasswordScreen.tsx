@@ -476,7 +476,7 @@ export function ForgotPasswordScreen({ route, navigation }: any) {
                       value={phone}
                       onChangeText={t => setPhone(t.replace(/\D/g, ''))}
                       keyboardType="phone-pad"
-                      placeholder="Ej: 3001234567"
+                      placeholder="Ej: 300123****"
                     />
 
                     <Button

@@ -124,11 +124,12 @@ export function EditStoreModal({
       <View
         style={[
           styles.overlay,
-          keyboardHeight > 0 && {
-            justifyContent: 'flex-start',
-            paddingTop: Platform.OS === 'ios' ? 44 : 20,
-            paddingBottom: keyboardHeight + 12,
-          },
+          Platform.OS === 'ios' &&
+            keyboardHeight > 0 && {
+              justifyContent: 'flex-start',
+              paddingTop: 44,
+              paddingBottom: keyboardHeight + 12,
+            },
         ]}>
         {/* Backdrop para cerrar al tocar afuera */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
