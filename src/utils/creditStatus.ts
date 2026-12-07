@@ -150,3 +150,36 @@ export function computeCreditPaymentStatuses(
 
   return result;
 }
+
+/**
+ * Consulta los estados reales de pago ('paid' | 'partially_paid' | null)
+ * calculados directamente en el servidor (PostgreSQL) sobre el historial completo,
+ * evitando errores al filtrar por un mes específico.
+ */
+export async function fetchServerCreditPaymentStatuses(
+  supabaseClient: any,
+  customerId: string,
+  storeId?: string | null,
+): Promise<Record<string, CreditPaymentTag> | null> {
+  if (!supabaseClient || !customerId) return null;
+  try {
+    const { data, error } = await supabaseClient.rpc('get_customer_credit_payment_statuses', {
+      p_customer_id: customerId,
+      p_store_id: storeId || null,
+    });
+    if (error || !Array.isArray(data)) return null;
+
+    const map: Record<string, CreditPaymentTag> = {};
+    for (const row of data) {
+      if (row?.credit_id) {
+        map[row.credit_id] =
+          row.payment_status === 'paid' || row.payment_status === 'partially_paid'
+            ? row.payment_status
+            : null;
+      }
+    }
+    return map;
+  } catch {
+    return null;
+  }
+}

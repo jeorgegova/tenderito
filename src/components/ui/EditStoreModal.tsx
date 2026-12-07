@@ -258,12 +258,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 54 : 44,
+    paddingBottom: 20,
   },
   cardContainer: {
     width: '100%',
     maxWidth: 430,
-    maxHeight: '100%',
+    maxHeight: '92%',
     alignItems: 'center',
   },
   card: {

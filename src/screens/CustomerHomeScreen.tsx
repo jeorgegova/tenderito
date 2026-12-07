@@ -33,7 +33,7 @@ import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { MagnetFilterBar } from '../components/ui/MagnetFilterBar';
 import { showAlert } from '../utils/alert';
 import { confirmLogout, CUSTOMER_LOGOUT_MESSAGE } from '../lib/session';
-import { fetchCustomerPortal } from '../services/customerPortal';
+import { fetchCustomerPortal, fetchCustomerMonthlyCounts } from '../services/customerPortal';
 import { computeCreditPaymentStatuses } from '../utils/creditStatus';
 import { Colors, Radius, formatCOP } from '../theme';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -253,6 +253,12 @@ export function CustomerHomeScreen() {
         storeId: selectedStoreId,
         month: selectedMonth,
       }),
+  });
+
+  const { data: monthlyCountsData } = useQuery({
+    queryKey: ['customer-monthly-counts', data?.customer?.id, selectedStoreId],
+    queryFn: () => fetchCustomerMonthlyCounts(data!.customer.id, selectedStoreId!),
+    enabled: Boolean(data?.customer?.id && selectedStoreId),
   });
 
   const [selectedStoreForStatus, setSelectedStoreForStatus] = useState<{
@@ -569,20 +575,18 @@ export function CustomerHomeScreen() {
   }, [storeMovements]);
 
   // Mapa de estados reales de pago ('paid' | 'partially_paid' | null) para las compras fiadas de la tienda
+  // Lee directamente la columna `status` mantenida por el trigger en PostgreSQL
   const creditStatusMap = useMemo(() => {
-    if (!selectedStoreId) return {};
-    const storeCredits = (data?.credits ?? []).filter(
-      (c: any) => c.store_id === selectedStoreId,
-    );
-    const storePayments = (data?.payments ?? []).filter(
-      (p: any) => p.store_id === selectedStoreId,
-    );
-    return computeCreditPaymentStatuses(
-      storeCredits,
-      storePayments,
-      selectedStore?.current_balance,
-    );
-  }, [data?.credits, data?.payments, selectedStoreId, selectedStore?.current_balance]);
+    const map: Record<string, 'paid' | 'partially_paid' | null> = {};
+    if (!selectedStoreId) return map;
+    for (const c of data?.credits ?? []) {
+      if (c.store_id !== selectedStoreId) continue;
+      if (c.status === 'paid') map[c.id] = 'paid';
+      else if (c.status === 'partially_paid') map[c.id] = 'partially_paid';
+      else map[c.id] = null;
+    }
+    return map;
+  }, [data?.credits, selectedStoreId]);
 
   // Lista de meses disponibles para selección (últimos meses hacia atrás desde hoy o creación)
   const availableMonths = useMemo(() => {
@@ -1431,10 +1435,17 @@ export function CustomerHomeScreen() {
                           )}
                         </View>
                         <Text style={styles.modalMonthCount}>
-                          {isSelected
-                            ? `${storeMovements.length} movimiento${storeMovements.length === 1 ? '' : 's'
-                            } en este mes`
-                            : 'Consultar este mes'}
+                          {(() => {
+                            const count = monthlyCountsData?.counts?.[monthKey];
+                            if (typeof count === 'number') {
+                              return count > 0
+                                ? `${count} movimiento${count === 1 ? '' : 's'} en este mes`
+                                : 'Sin movimientos';
+                            }
+                            return isSelected
+                              ? `${storeMovements.length} movimiento${storeMovements.length === 1 ? '' : 's'} en este mes`
+                              : 'Consultar este mes';
+                          })()}
                         </Text>
                       </View>
                     </View>

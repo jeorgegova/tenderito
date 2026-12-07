@@ -17,8 +17,8 @@ export interface MagnetRoleSwitchProps {
 }
 
 const ROLES = [
-  { id: 'store' as const, label: 'Soy tendero', icon: 'storefront-outline' },
   { id: 'customer' as const, label: 'Soy cliente', icon: 'person-outline' },
+  { id: 'store' as const, label: 'Soy tendero', icon: 'storefront-outline' },
 ];
 
 const TRACK_PADDING = 4;
@@ -28,7 +28,7 @@ export function MagnetRoleSwitch({ role, onChange, style }: MagnetRoleSwitchProp
   const [containerWidth, setContainerWidth] = useState(0);
   const x = useRef(new Animated.Value(0)).current;
 
-  const selectedIndex = role === 'store' ? 0 : 1;
+  const selectedIndex = role === 'customer' ? 0 : 1;
   const usableWidth = containerWidth - TRACK_PADDING * 2;
   const itemWidth = usableWidth > 0 ? usableWidth / 2 : 0;
 

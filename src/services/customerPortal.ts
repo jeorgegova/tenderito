@@ -1,6 +1,20 @@
 import {supabase} from '../lib/supabase';
 import {getBogotaMonthRangeUtc} from '../utils/format';
 
+function toBogotaMonthKey(dateInput?: string | null): string {
+  if (!dateInput) return '';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(d);
+  const year = parts.find(p => p.type === 'year')?.value;
+  const month = parts.find(p => p.type === 'month')?.value;
+  return year && month ? `${year}-${month}` : '';
+}
+
 export async function findCustomerForActivation(documentNumber: string) {
   const {data, error} = await supabase.rpc('find_customer_for_activation', {
     p_document_number: documentNumber,
@@ -100,6 +114,51 @@ export async function fetchCustomerPortal(filters: CustomerPortalFilters = {}) {
     credits: credits ?? [],
     payments: payments ?? [],
   };
+}
+
+/**
+ * Obtiene el conteo ligero de movimientos (fiados + abonos) por mes ('YYYY-MM')
+ * para mostrar cuántos movimientos hay en cada mes dentro del selector de mes.
+ */
+export async function fetchCustomerMonthlyCounts(
+  customerId: string,
+  storeId: string,
+): Promise<{ counts: Record<string, number>; total: number }> {
+  if (!customerId || !storeId) return { counts: {}, total: 0 };
+
+  const [credRes, payRes] = await Promise.all([
+    supabase
+      .from('credits')
+      .select('created_at')
+      .eq('customer_id', customerId)
+      .eq('store_id', storeId),
+    supabase
+      .from('payments')
+      .select('payment_date, created_at')
+      .eq('customer_id', customerId)
+      .eq('store_id', storeId),
+  ]);
+
+  const counts: Record<string, number> = {};
+  let total = 0;
+
+  for (const c of credRes.data ?? []) {
+    const key = toBogotaMonthKey(c.created_at);
+    if (/^\d{4}-\d{2}$/.test(key)) {
+      counts[key] = (counts[key] || 0) + 1;
+      total += 1;
+    }
+  }
+
+  for (const p of payRes.data ?? []) {
+    const key = toBogotaMonthKey(p.payment_date || p.created_at);
+    if (/^\d{4}-\d{2}$/.test(key)) {
+      counts[key] = (counts[key] || 0) + 1;
+      total += 1;
+    }
+  }
+
+  return { counts, total };
 }
 
 export interface UpdateCustomerProfileInput {

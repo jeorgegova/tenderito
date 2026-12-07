@@ -28,7 +28,7 @@ import { getAppVersion } from '../services/deviceService';
 
 export function LoginScreen({ route, navigation }: any) {
   const { isSmall, isCompact, isTablet } = useResponsive();
-  const initialRole = route?.params?.role || 'store';
+  const initialRole = route?.params?.role || 'customer';
   const initialDocument = route?.params?.document || '';
   const [email, setEmail] = useState('');
   const [document, setDocument] = useState(initialDocument);

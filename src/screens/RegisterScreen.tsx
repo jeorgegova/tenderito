@@ -310,7 +310,7 @@ export function RegisterScreen({ navigation }: any) {
 
           <View style={styles.loginRow}>
             <Text style={styles.loginPrompt}>¿Ya tienes una tienda? </Text>
-            <Pressable onPress={() => navigation.navigate('Login')}>
+            <Pressable onPress={() => navigation.navigate('Login', { role: 'store' })}>
               <Text style={styles.loginLink}>Inicia sesión</Text>
             </Pressable>
           </View>

@@ -550,7 +550,7 @@ export function ForgotPasswordScreen({ route, navigation }: any) {
 
             <View style={styles.loginRow}>
               <Text style={styles.loginHint}>¿Te acordaste de tu contraseña? </Text>
-              <Pressable onPress={() => navigation.navigate('Login')}>
+              <Pressable onPress={() => navigation.navigate('Login', { role })}>
                 <Text style={styles.loginLink}>Inicia sesión</Text>
               </Pressable>
             </View>
