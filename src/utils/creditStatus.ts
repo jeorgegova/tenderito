@@ -105,11 +105,6 @@ export function computeCreditPaymentStatuses(
       continue;
     }
 
-    if (cred.status === 'paid') {
-      setTag(cred, 'paid');
-      continue;
-    }
-
     const specificPaid =
       (cred.id ? specificPaidByCredit[cred.id] || 0 : 0) +
       (cred.local_id && cred.local_id !== cred.id
