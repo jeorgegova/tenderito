@@ -14,7 +14,7 @@ export async function fetchProfile(): Promise<Profile | null> {
       data: { session },
     } = await supabase.auth.getSession();
     const user = session?.user;
-    if (!user) return null;
+    if (!user) return useStore.getState().profile ?? null;
 
     const { data, error } = await supabase
       .from('profiles')
@@ -26,23 +26,41 @@ export async function fetchProfile(): Promise<Profile | null> {
       return useStore.getState().profile ?? null;
     }
 
-    let mergedProfile: Profile = { ...data };
+    const cachedProfile = useStore.getState().profile;
+    let mergedProfile: Profile = {
+      ...data,
+      store_name: data.store_name || cachedProfile?.store_name,
+      subscription_plan:
+        data.subscription_plan && data.subscription_plan !== 'free'
+          ? data.subscription_plan
+          : cachedProfile?.subscription_plan || data.subscription_plan || 'free',
+    };
 
     try {
+      const storeSelect =
+        'id, store_name, phone, address, subscription_plan, subscription_start_date, subscription_end_date, subscription_status, grace_period_days';
       const activeStoreId = await getActiveStoreId();
-      let storeQuery = supabase
-        .from('stores')
-        .select(
-          'id, store_name, phone, address, subscription_plan, subscription_start_date, subscription_end_date, subscription_status, grace_period_days',
-        );
 
+      let storeData: any = null;
       if (activeStoreId) {
-        storeQuery = storeQuery.eq('id', activeStoreId);
-      } else {
-        storeQuery = storeQuery.eq('owner_id', user.id).limit(1);
+        const res = await supabase
+          .from('stores')
+          .select(storeSelect)
+          .eq('id', activeStoreId)
+          .maybeSingle();
+        storeData = res.data;
       }
 
-      const { data: storeData } = await storeQuery.maybeSingle();
+      // Fallback si activeStoreId no existía o estaba desactualizado
+      if (!storeData) {
+        const res = await supabase
+          .from('stores')
+          .select(storeSelect)
+          .eq('owner_id', user.id)
+          .limit(1)
+          .maybeSingle();
+        storeData = res.data;
+      }
 
       if (storeData) {
         // La tienda activa es la fuente de verdad del plan contratado
@@ -86,7 +104,7 @@ export async function fetchProfile(): Promise<Profile | null> {
 
     return mergedProfile;
   } catch (_e) {
-    return null;
+    return useStore.getState().profile ?? null;
   }
 }
 

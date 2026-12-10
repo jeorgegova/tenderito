@@ -1,21 +1,21 @@
-import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {useCallback, useEffect, useRef, useState} from 'react';
-import {BackHandler, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { getSupportWhatsApp } from '../services/plans';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import {useFocusEffect, useScrollToTop} from '@react-navigation/native';
-import {Button} from '../components/ui/Button';
-import {Card} from '../components/ui/Card';
-import {Header} from '../components/ui/Header';
-import {DynamicBrandCurves} from '../components/ui/DynamicBrandCurves';
-import {MonochromeIcon} from '../components/ui/MonochromeIcon';
-import {EditStoreModal} from '../components/ui/EditStoreModal';
-import {showAlert} from '../components/ui/AlertModal';
-import {supabase} from '../lib/supabase';
-import {confirmLogout} from '../lib/session';
-import {useStore} from '../store/useStore';
-import {useResponsive} from '../hooks/useResponsive';
-import {Colors} from '../theme';
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { Header } from '../components/ui/Header';
+import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
+import { MonochromeIcon } from '../components/ui/MonochromeIcon';
+import { EditStoreModal } from '../components/ui/EditStoreModal';
+import { showAlert } from '../components/ui/AlertModal';
+import { supabase } from '../lib/supabase';
+import { confirmLogout } from '../lib/session';
+import { useStore } from '../store/useStore';
+import { useResponsive } from '../hooks/useResponsive';
+import { Colors } from '../theme';
 import {
   calculateSubscriptionStatus,
   downgradeToFreePlan,
@@ -27,13 +27,13 @@ import {
   setActiveStoreId,
   fetchUserStores,
 } from '../services/storeContext';
-import {syncAll} from '../services/sync';
-import {fetchProfile} from '../services/profile';
-import type {SubscriptionPlanItem} from '../types';
-import {StoreStatusRing} from '../components/ui/StoreStatusRing';
-import {CreateStoreStatusModal} from '../components/CreateStoreStatusModal';
-import {StoreStatusViewerModal} from '../components/StoreStatusViewerModal';
-import {fetchMerchantStoreStatuses} from '../services/storeStatuses';
+import { syncAll } from '../services/sync';
+import { fetchProfile } from '../services/profile';
+import type { SubscriptionPlanItem } from '../types';
+import { StoreStatusRing } from '../components/ui/StoreStatusRing';
+import { CreateStoreStatusModal } from '../components/CreateStoreStatusModal';
+import { StoreStatusViewerModal } from '../components/StoreStatusViewerModal';
+import { fetchMerchantStoreStatuses } from '../services/storeStatuses';
 
 function formatPlanDescription(description?: string | null): string {
   if (!description) return '';
@@ -47,31 +47,33 @@ function formatPlanDescription(description?: string | null): string {
     .join('\n');
 }
 
-export function ProfileScreen({navigation}: any) {
-  const {isSmall, isTablet, tabletContainerStyle} = useResponsive();
+export function ProfileScreen({ navigation }: any) {
+  const { isSmall, isTablet, tabletContainerStyle } = useResponsive();
   const [isEditStoreOpen, setIsEditStoreOpen] = useState(false);
+  const storeProfile = useStore(s => s.profile);
   const setProfile = useStore(s => s.setProfile);
   const queryClient = useQueryClient();
-  const {data, refetch: refetchProfile} = useQuery({
+  const { data, refetch: refetchProfile } = useQuery({
     queryKey: ['profile'],
     queryFn: fetchProfile,
+    initialData: storeProfile ?? undefined,
     staleTime: 0,
     refetchOnMount: 'always',
   });
 
-  const {data: plans = []} = useQuery({
+  const { data: plans = [] } = useQuery({
     queryKey: ['subscription-plans'],
     queryFn: fetchSubscriptionPlans,
   });
 
-  const {data: userStores = [], refetch: refetchStores} = useQuery({
+  const { data: userStores = [], refetch: refetchStores } = useQuery({
     queryKey: ['user-stores'],
     queryFn: fetchUserStores,
     staleTime: 0,
     refetchOnMount: 'always',
   });
 
-  const {data: currentStoreId, refetch: refetchActiveStore} = useQuery({
+  const { data: currentStoreId, refetch: refetchActiveStore } = useQuery({
     queryKey: ['active-store-id'],
     queryFn: getActiveStoreId,
     staleTime: 0,
@@ -79,14 +81,37 @@ export function ProfileScreen({navigation}: any) {
   });
 
   const activeStore = userStores.find(s => s.store_id === currentStoreId) || userStores[0];
-  const currentAddress = (data as any)?.address || activeStore?.address || '';
+  const effectiveProfile = useMemo(() => {
+    const base = (data ?? storeProfile) as any;
+    if (!base && !activeStore) return null;
+    return {
+      ...(base || {}),
+      store_name: base?.store_name || activeStore?.store_name || storeProfile?.store_name,
+      merchant_name: base?.merchant_name || storeProfile?.merchant_name,
+      phone: base?.phone || activeStore?.phone || storeProfile?.phone,
+      address: base?.address || activeStore?.address || storeProfile?.address || '',
+      subscription_plan:
+        base?.subscription_plan && base.subscription_plan !== 'free'
+          ? base.subscription_plan
+          : storeProfile?.subscription_plan || base?.subscription_plan || 'free',
+      subscription_start_date:
+        base?.subscription_start_date || storeProfile?.subscription_start_date,
+      subscription_end_date:
+        base?.subscription_end_date || storeProfile?.subscription_end_date,
+      subscription_status:
+        base?.subscription_status || storeProfile?.subscription_status,
+      grace_period_days:
+        base?.grace_period_days ?? storeProfile?.grace_period_days ?? null,
+    };
+  }, [data, storeProfile, activeStore]);
+  const currentAddress = effectiveProfile?.address || activeStore?.address || '';
 
   async function handleSwitchStore(storeId: string) {
     if (storeId === currentStoreId) return;
     try {
       await setActiveStoreId(storeId);
       queryClient.clear();
-      await syncAll({force: true});
+      await syncAll({ force: true });
       await refetchProfile();
       await refetchStores();
       await refetchActiveStore();
@@ -101,7 +126,7 @@ export function ProfileScreen({navigation}: any) {
   }
 
   useEffect(() => {
-    if (data) {
+    if (data && (data.store_name || data.merchant_name)) {
       setProfile(data as any);
     }
   }, [data, setProfile]);
@@ -109,14 +134,14 @@ export function ProfileScreen({navigation}: any) {
   const [isCreateStatusOpen, setIsCreateStatusOpen] = useState(false);
   const [isViewStatusOpen, setIsViewStatusOpen] = useState(false);
 
-  const activeStoreId = currentStoreId || activeStore?.store_id || (data as any)?.id;
-  const {data: storeStatuses = [], refetch: refetchStatuses} = useQuery({
+  const activeStoreId = currentStoreId || activeStore?.store_id || effectiveProfile?.id;
+  const { data: storeStatuses = [], refetch: refetchStatuses } = useQuery({
     queryKey: ['store-statuses-merchant', activeStoreId],
     queryFn: () => (activeStoreId ? fetchMerchantStoreStatuses(activeStoreId) : []),
     enabled: Boolean(activeStoreId),
   });
 
-  const subStatus = calculateSubscriptionStatus(data as any);
+  const subStatus = calculateSubscriptionStatus(effectiveProfile as any);
   const hasActivePaidPlan = subStatus.effectivePlan !== 'free' && !subStatus.isExpired;
   const currentPlan = (plans || []).find(
     (p: any) => p.id?.toLowerCase() === subStatus.effectivePlan?.toLowerCase(),
@@ -166,7 +191,7 @@ export function ProfileScreen({navigation}: any) {
           'Pasarás al plan gratuito (hasta 10 clientes). Tus clientes actuales se mantienen, pero no podrás agregar más hasta que te suscribas a un plan pago.',
         type: 'warning',
         buttons: [
-          {text: 'Cancelar', style: 'cancel'},
+          { text: 'Cancelar', style: 'cancel' },
           {
             text: 'Cambiar a Free',
             style: 'default',
@@ -243,15 +268,17 @@ export function ProfileScreen({navigation}: any) {
                 );
               }
             }}
-            style={{marginBottom: 12}}>
+            style={{ marginBottom: 12 }}>
             <View style={styles.storeIcon}>
               <MonochromeIcon name="store" color={Colors.primary} size={26} />
             </View>
           </StoreStatusRing>
-          <Text style={styles.store}>{(data as any)?.store_name ?? 'Cargando tienda…'}</Text>
+          <Text style={styles.store}>
+            {effectiveProfile?.store_name || activeStore?.store_name || 'Mi Tienda'}
+          </Text>
           <Text style={styles.merchant}>
-            {(data as any)?.merchant_name ?? ''}
-            {(data as any)?.phone ? ` · Tel: ${(data as any).phone}` : ''}
+            {effectiveProfile?.merchant_name ?? ''}
+            {effectiveProfile?.phone ? ` · Tel: ${effectiveProfile.phone}` : ''}
             {currentAddress ? ` · Dir: ${currentAddress}` : ''}
           </Text>
 
@@ -266,39 +293,39 @@ export function ProfileScreen({navigation}: any) {
             style={[
               styles.planPill,
               subStatus.expiresToday
-                ? {backgroundColor: '#FEE2E2'}
+                ? { backgroundColor: '#FEE2E2' }
                 : subStatus.inGracePeriod
-                ? {backgroundColor: '#FEF3C7'}
-                : null,
+                  ? { backgroundColor: '#FEF3C7' }
+                  : null,
             ]}>
             <View
               style={[
                 styles.planDot,
                 subStatus.expiresToday
-                  ? {backgroundColor: Colors.destructive}
+                  ? { backgroundColor: Colors.destructive }
                   : subStatus.inGracePeriod
-                  ? {backgroundColor: '#D97706'}
-                  : null,
+                    ? { backgroundColor: '#D97706' }
+                    : null,
               ]}
             />
             <Text
               style={[
                 styles.plan,
                 subStatus.expiresToday
-                  ? {color: Colors.destructive}
+                  ? { color: Colors.destructive }
                   : subStatus.inGracePeriod
-                  ? {color: '#D97706'}
-                  : null,
+                    ? { color: '#D97706' }
+                    : null,
               ]}>
               {subStatus.effectivePlan === 'free'
                 ? 'Plan Free · Vitalicio'
                 : subStatus.expiresToday
-                ? `Plan ${subStatus.planId.toUpperCase()} · ¡Vence hoy!`
-                : subStatus.inGracePeriod
-                ? `Plan ${subStatus.planId.toUpperCase()} · Vencido (${subStatus.remainingGraceDays}d de gracia)`
-                : subStatus.formattedEndDate
-                ? `Plan ${subStatus.planId.toUpperCase()} · Vence ${subStatus.formattedEndDate}`
-                : `Plan ${subStatus.planId.toUpperCase()} · Activo`}
+                  ? `Plan ${subStatus.planId.toUpperCase()} · ¡Vence hoy!`
+                  : subStatus.inGracePeriod
+                    ? `Plan ${subStatus.planId.toUpperCase()} · Vencido (${subStatus.remainingGraceDays}d de gracia)`
+                    : subStatus.formattedEndDate
+                      ? `Plan ${subStatus.planId.toUpperCase()} · Vence ${subStatus.formattedEndDate}`
+                      : `Plan ${subStatus.planId.toUpperCase()} · Activo`}
             </Text>
           </View>
         </Card>
@@ -313,10 +340,10 @@ export function ProfileScreen({navigation}: any) {
               borderColor: '#F59E0B',
               marginTop: 12,
             }}>
-            <Text style={{fontSize: 14, fontWeight: '800', color: '#92400E', marginBottom: 4}}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
               Tu suscripción {subStatus.planId.toUpperCase()} venció el {subStatus.formattedEndDate}
             </Text>
-            <Text style={{fontSize: 13, color: '#B45309', lineHeight: 18}}>
+            <Text style={{ fontSize: 13, color: '#B45309', lineHeight: 18 }}>
               Te quedan {subStatus.remainingGraceDays} {subStatus.remainingGraceDays === 1 ? 'día de gracia' : 'días de gracia'} para renovar tu suscripción o pasar a la versión Free conservando tus datos.
             </Text>
           </Card>
@@ -331,10 +358,10 @@ export function ProfileScreen({navigation}: any) {
               borderColor: '#EF4444',
               marginTop: 12,
             }}>
-            <Text style={{fontSize: 14, fontWeight: '800', color: '#991B1B', marginBottom: 4}}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: '#991B1B', marginBottom: 4 }}>
               ¡Tu suscripción {subStatus.planId.toUpperCase()} vence hoy!
             </Text>
-            <Text style={{fontSize: 13, color: '#B91C1C', lineHeight: 18}}>
+            <Text style={{ fontSize: 13, color: '#B91C1C', lineHeight: 18 }}>
               Renueva hoy mismo para evitar entrar en periodo de gracia o interrupciones en tus funciones avanzadas.
             </Text>
           </Card>
@@ -349,22 +376,22 @@ export function ProfileScreen({navigation}: any) {
               borderColor: '#F59E0B',
               marginTop: 12,
             }}>
-            <Text style={{fontSize: 14, fontWeight: '800', color: '#92400E', marginBottom: 4}}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
               Tu suscripción vencerá pronto
             </Text>
-            <Text style={{fontSize: 13, color: '#B45309', lineHeight: 18}}>
+            <Text style={{ fontSize: 13, color: '#B45309', lineHeight: 18 }}>
               Tu plan {subStatus.planId.toUpperCase()} vence el {subStatus.formattedEndDate} (te quedan {subStatus.remainingDays} {subStatus.remainingDays === 1 ? 'día' : 'días'}). Renueva a tiempo para no perder tus beneficios.
             </Text>
           </Card>
         )}
 
         {userStores.length > 1 && (
-          <View style={{marginTop: 8}}>
+          <View style={{ marginTop: 8 }}>
             <Text style={styles.section}>Tus tiendas</Text>
             <Text style={styles.sectionHint}>
               Toca para cambiar de tienda activa
             </Text>
-            <View style={{gap: 8, marginTop: 8}}>
+            <View style={{ gap: 8, marginTop: 8 }}>
               {userStores.map(st => {
                 const isActive = st.store_id === currentStoreId;
                 return (
@@ -377,11 +404,11 @@ export function ProfileScreen({navigation}: any) {
                         styles.storeSwitchCard,
                         isActive && styles.activeStoreCard,
                       ]}>
-                      <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1}}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                         <View
                           style={[
                             styles.storeIconSmall,
-                            isActive && {backgroundColor: Colors.primaryLight},
+                            isActive && { backgroundColor: Colors.primaryLight },
                           ]}>
                           <MonochromeIcon
                             name="store"
@@ -389,8 +416,8 @@ export function ProfileScreen({navigation}: any) {
                             color={isActive ? Colors.primary : Colors.textSecondary}
                           />
                         </View>
-                        <View style={{flex: 1}}>
-                          <Text style={[styles.storeSwitchName, isActive && {color: Colors.primary}]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.storeSwitchName, isActive && { color: Colors.primary }]}>
                             {st.store_name}
                           </Text>
                           <Text style={styles.storeSwitchRole}>
@@ -438,12 +465,12 @@ export function ProfileScreen({navigation}: any) {
                 />
               </View>
 
-              <View style={{flex: 1}}>
+              <View style={{ flex: 1 }}>
                 <View style={styles.planTitleRow}>
                   <Text style={styles.planName}>{p.name}</Text>
                   {isSelected ? <Text style={styles.currentTag}>ACTUAL</Text> : null}
                   {showRenew ? (
-                    <Text style={[styles.currentTag, {color: Colors.destructive}]}>
+                    <Text style={[styles.currentTag, { color: Colors.destructive }]}>
                       {subStatus.expiresToday ? 'VENCE HOY' : 'VENCIDO'}
                     </Text>
                   ) : null}
@@ -454,23 +481,23 @@ export function ProfileScreen({navigation}: any) {
                     style={[
                       styles.planDateText,
                       subStatus.expiresToday
-                        ? {color: Colors.destructive}
+                        ? { color: Colors.destructive }
                         : subStatus.inGracePeriod
-                        ? {color: '#D97706'}
-                        : null,
+                          ? { color: '#D97706' }
+                          : null,
                     ]}>
                     {subStatus.effectivePlan === 'free'
                       ? '• Suscripción vitalicia'
                       : subStatus.expiresToday
-                      ? `• Vence hoy (${subStatus.formattedEndDate})`
-                      : subStatus.inGracePeriod
-                      ? `• Venció el ${subStatus.formattedEndDate} (${Math.max(
-                          0,
-                          10 - subStatus.daysSinceExpiration,
-                        )}d de gracia)`
-                      : subStatus.formattedEndDate
-                      ? `• Vence el ${subStatus.formattedEndDate}`
-                      : '• Suscripción activa'}
+                        ? `• Vence hoy (${subStatus.formattedEndDate})`
+                        : subStatus.inGracePeriod
+                          ? `• Venció el ${subStatus.formattedEndDate} (${Math.max(
+                            0,
+                            10 - subStatus.daysSinceExpiration,
+                          )}d de gracia)`
+                          : subStatus.formattedEndDate
+                            ? `• Vence el ${subStatus.formattedEndDate}`
+                            : '• Suscripción activa'}
                   </Text>
                 ) : null}
               </View>
@@ -582,8 +609,8 @@ export function ProfileScreen({navigation}: any) {
 }
 
 const styles = StyleSheet.create({
-  wrap: {flex: 1, backgroundColor: Colors.background, overflow: 'hidden'},
-  content: {padding: 20, paddingTop: 4, paddingBottom: 110, gap: 12},
+  wrap: { flex: 1, backgroundColor: Colors.background, overflow: 'hidden' },
+  content: { padding: 20, paddingTop: 4, paddingBottom: 110, gap: 12 },
   accountCard: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -600,8 +627,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  store: {fontSize: 22, fontWeight: '800', color: Colors.text},
-  merchant: {color: Colors.textSecondary, fontSize: 14, marginTop: 2},
+  store: { fontSize: 22, fontWeight: '800', color: Colors.text },
+  merchant: { color: Colors.textSecondary, fontSize: 14, marginTop: 2 },
   editStoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -631,11 +658,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.primaryMid,
   },
-  planDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.primary},
-  plan: {fontWeight: '700', color: Colors.primary, fontSize: 12, textTransform: 'capitalize'},
-  sectionHeader: {marginTop: 10, marginBottom: -2},
-  section: {fontSize: 18, fontWeight: '800', color: Colors.text},
-  sectionHint: {fontSize: 13, color: Colors.textSecondary, marginTop: 2},
+  planDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.primary },
+  plan: { fontWeight: '700', color: Colors.primary, fontSize: 12, textTransform: 'capitalize' },
+  sectionHeader: { marginTop: 10, marginBottom: -2 },
+  section: { fontSize: 18, fontWeight: '800', color: Colors.text },
+  sectionHint: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
   planCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -646,7 +673,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: '#FFFFFF',
   },
-  currentPlan: {borderColor: Colors.primary, borderWidth: 1.5, backgroundColor: '#FFFFFF'},
+  currentPlan: { borderColor: Colors.primary, borderWidth: 1.5, backgroundColor: '#FFFFFF' },
   planIcon: {
     width: 38,
     height: 38,
@@ -655,21 +682,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  planIconActive: {backgroundColor: Colors.primaryLight},
-  planTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 7},
-  planName: {fontWeight: '800', color: Colors.text},
-  currentTag: {fontSize: 8, fontWeight: '800', color: Colors.primary, letterSpacing: 0.5},
-  planDesc: {color: Colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2},
+  planIconActive: { backgroundColor: Colors.primaryLight },
+  planTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  planName: { fontWeight: '800', color: Colors.text },
+  currentTag: { fontSize: 8, fontWeight: '800', color: Colors.primary, letterSpacing: 0.5 },
+  planDesc: { color: Colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 },
   planDateText: {
     fontSize: 11,
     fontWeight: '700',
     color: Colors.primary,
     marginTop: 3,
   },
-  priceCol: {alignItems: 'flex-end', flexShrink: 0},
-  price: {fontWeight: '800', color: Colors.text, fontSize: 13},
-  pricePeriod: {fontSize: 10, color: Colors.textSecondary},
-  chooseButton: {paddingHorizontal: 12, paddingVertical: 7, minHeight: 36, borderRadius: 12},
+  priceCol: { alignItems: 'flex-end', flexShrink: 0 },
+  price: { fontWeight: '800', color: Colors.text, fontSize: 13 },
+  pricePeriod: { fontSize: 10, color: Colors.textSecondary },
+  chooseButton: { paddingHorizontal: 12, paddingVertical: 7, minHeight: 36, borderRadius: 12 },
   renewButton: {
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -721,5 +748,5 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     letterSpacing: 0.5,
   },
-  logout: {marginTop: 8, backgroundColor: Colors.card, borderColor: Colors.border},
+  logout: { marginTop: 8, backgroundColor: Colors.card, borderColor: Colors.border },
 });

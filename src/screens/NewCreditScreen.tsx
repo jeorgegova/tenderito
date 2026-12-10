@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {useEffect, useState, useMemo} from 'react';
 import {
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,9 +14,10 @@ import {Button} from '../components/ui/Button';
 import {DatePicker} from '../components/ui/DatePicker';
 import {DynamicBrandCurves} from '../components/ui/DynamicBrandCurves';
 import {Input} from '../components/ui/Input';
-import {FastMoneyInput} from '../components/ui/FastMoneyInput';
 import {showAlert} from '../components/ui/AlertModal';
 import {CreateCustomerModal} from '../components/CreateCustomerModal';
+import {CalculatorKeypadModal} from '../components/ui/CalculatorKeypadModal';
+import {CustomConceptListModal} from '../components/ui/CustomConceptListModal';
 import {createCredit} from '../services/credits';
 import {fetchCustomers, fetchCustomerById} from '../services/customers';
 import {canCreateCreditForCustomer} from '../services/portfolio';
@@ -53,6 +55,8 @@ export function NewCreditScreen({route, navigation}: any) {
   const [dueDate, setDueDate] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
+  const [showCalcModal, setShowCalcModal] = useState(false);
+  const [showCustomListModal, setShowCustomListModal] = useState(false);
   const [eligibility, setEligibility] = useState<CreditEligibility | null>(null);
   const insets = useSafeAreaInsets();
   const profile = useStore(s => s.profile);
@@ -425,6 +429,23 @@ export function NewCreditScreen({route, navigation}: any) {
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipsRow}>
+              <Pressable
+                onPress={() => setShowCustomListModal(true)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: Colors.primaryLight,
+                    borderColor: Colors.primaryMid,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                  },
+                ]}>
+                <Ionicons name="list-outline" size={14} color={Colors.primaryDark} />
+                <Text style={[styles.chipText, {color: Colors.primaryDark, fontWeight: '800'}]}>
+                  Lista personalizada
+                </Text>
+              </Pressable>
               {QUICK_CONCEPTS.map(item => (
                 <Pressable
                   key={item}
@@ -442,20 +463,58 @@ export function NewCreditScreen({route, navigation}: any) {
             </ScrollView>
           </View>
 
-          {/* Input Valor con atajos de suma rápida */}
+          {/* Input Valor con calculadora (reemplaza teclado numérico nativo) */}
           <View style={styles.fieldBlock}>
-            <FastMoneyInput
-              label="Valor del fiado"
-              leadingIcon="cash-outline"
-              value={amount}
-              onChangeAmount={(_num, formatted) => setAmount(formatted)}
-              placeholder="$ 0"
-              error={
-                exceedsLimit
-                  ? `Supera el tope de crédito (${formatCOP(creditLimit)})`
-                  : undefined
-              }
-            />
+            <Text style={styles.calcFieldLabel}>Valor del fiado</Text>
+            <Pressable
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowCalcModal(true);
+              }}
+              style={[
+                styles.calcFieldBox,
+                showCalcModal && styles.calcFieldBoxFocused,
+                exceedsLimit && styles.calcFieldBoxInvalid,
+              ]}>
+              <Ionicons
+                name="cash-outline"
+                size={19}
+                color={showCalcModal ? Colors.primary : Colors.textMuted}
+                style={{marginRight: 2}}
+              />
+              <Text
+                style={[
+                  styles.calcFieldText,
+                  !amount && {color: Colors.textMuted},
+                ]}
+                numberOfLines={1}>
+                {amount || '$ 0'}
+              </Text>
+              {amount ? (
+                <Pressable
+                  onPress={() => setAmount('')}
+                  hitSlop={8}
+                  style={{padding: 4}}>
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={Colors.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+              <View style={styles.calcIconBadge}>
+                <Ionicons
+                  name="calculator-outline"
+                  size={16}
+                  color={Colors.primaryDark}
+                />
+              </View>
+            </Pressable>
+            {exceedsLimit ? (
+              <Text style={styles.calcFieldError}>
+                {`Supera el tope de crédito (${formatCOP(creditLimit)})`}
+              </Text>
+            ) : null}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -554,6 +613,25 @@ export function NewCreditScreen({route, navigation}: any) {
           setCustomerId(cid);
           setCustomerSearch('');
           setShowNewCustomerModal(false);
+        }}
+      />
+
+      <CalculatorKeypadModal
+        visible={showCalcModal}
+        initialAmount={numericAmount}
+        onClose={() => setShowCalcModal(false)}
+        onApply={val => setAmount(val > 0 ? FormatMoney(String(val)) : '')}
+      />
+
+      <CustomConceptListModal
+        visible={showCustomListModal}
+        initialConcept={concept}
+        onClose={() => setShowCustomListModal(false)}
+        onApply={(desc, totalSum) => {
+          setConcept(desc);
+          if (totalSum > 0) {
+            setAmount(FormatMoney(String(totalSum)));
+          }
         }}
       />
     </View>
@@ -890,5 +968,67 @@ const styles = StyleSheet.create({
     color: '#991B1B',
     marginTop: 2,
     lineHeight: 16,
+  },
+
+  // ── Campo valor con calculadora ──
+  calcFieldLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    letterSpacing: 0.1,
+  },
+  calcFieldBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    minHeight: 50,
+    paddingVertical: 2,
+    paddingHorizontal: 16,
+    shadowColor: '#142033',
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  calcFieldBoxFocused: {
+    borderColor: Colors.primaryMid,
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
+    shadowColor: Colors.primary,
+    shadowOffset: {width: 0, height: 3},
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  calcFieldBoxInvalid: {
+    borderColor: Colors.destructive,
+    borderWidth: 1.5,
+  },
+  calcFieldText: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: Colors.text,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  calcIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryMid,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calcFieldError: {
+    fontSize: 12,
+    color: Colors.destructive,
+    fontWeight: '600',
   },
 });
