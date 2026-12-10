@@ -1,6 +1,6 @@
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import React from 'react';
-import {ActivityIndicator, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {MagnetTabBar} from '../components/ui/MagnetTabBar';
 import {createSwipeableTabNavigator} from './SwipeableTabNavigator';
 import {useAuth} from '../context/AuthContext';
@@ -50,17 +50,7 @@ export function RootNavigator() {
   const {isLoading, isAuthenticated, userType} = useAuth();
 
   if (isLoading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: 'center',
-          alignItems: 'center',
-          backgroundColor: Colors.background,
-        }}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
+    return <View style={styles.loadingFallback} />;
   }
 
   return (
@@ -165,3 +155,10 @@ export function RootNavigator() {
     </Stack.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingFallback: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+});

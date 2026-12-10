@@ -11,4 +11,3 @@ diff --git a/node_modules/react-native-quick-sqlite/android/CMakeLists.txt b/nod
 +  PRIVATE
 +  "-Wl,-z,max-page-size=16384"
 +)
-

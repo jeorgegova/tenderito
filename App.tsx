@@ -1,5 +1,5 @@
 import {QueryClientProvider} from '@tanstack/react-query';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {StatusBar, AppState, DeviceEventEmitter} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer} from '@react-navigation/native';
@@ -18,6 +18,7 @@ import {useSync} from './src/hooks/useSync';
 import {AlertModal} from './src/components/ui/AlertModal';
 import {LogoutConfirmModal} from './src/components/ui/LogoutConfirmModal';
 import {Toast} from './src/components/ui/Toast';
+import {SplashScreen} from './src/components/ui/SplashScreen';
 import {supabase} from './src/lib/supabase';
 import {register_fcm_token, syncPendingDeviceToken} from './src/services/deviceService';
 import {AuthProvider} from './src/context/AuthContext';
@@ -248,6 +249,7 @@ function useFirebaseNotifications() {
 function AppContent() {
   useDatabase();
   useSync();
+  const [splashDone, setSplashDone] = useState(false);
 
   return (
     <SwipeNavigationProvider>
@@ -257,6 +259,7 @@ function AppContent() {
       <AlertModal />
       <LogoutConfirmModal />
       <Toast />
+      {!splashDone && <SplashScreen onFinish={() => setSplashDone(true)} />}
     </SwipeNavigationProvider>
   );
 }
