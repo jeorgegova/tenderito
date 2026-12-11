@@ -561,6 +561,7 @@ export function ProfileScreen({ navigation }: any) {
         initialPhone={(data as any)?.phone || ''}
         initialMerchantName={(data as any)?.merchant_name || ''}
         initialAddress={currentAddress}
+        initialPaymentAccounts={(data as any)?.payment_accounts || []}
         onSaved={async () => {
           await refetchProfile();
           await refetchStores();

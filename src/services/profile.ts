@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { getActiveStoreId } from './storeContext';
 import { useStore } from '../store/useStore';
-import type { Profile } from '../types';
+import type { Profile, StorePaymentAccount } from '../types';
 
 /**
  * Consulta el perfil completo del usuario autenticado fusionando
@@ -38,7 +38,7 @@ export async function fetchProfile(): Promise<Profile | null> {
 
     try {
       const storeSelect =
-        'id, store_name, phone, address, subscription_plan, subscription_start_date, subscription_end_date, subscription_status, grace_period_days';
+        'id, store_name, phone, address, payment_accounts, subscription_plan, subscription_start_date, subscription_end_date, subscription_status, grace_period_days';
       const activeStoreId = await getActiveStoreId();
 
       let storeData: any = null;
@@ -87,6 +87,9 @@ export async function fetchProfile(): Promise<Profile | null> {
           store_name: storeData.store_name || data.store_name,
           phone: storeData.phone || data.phone,
           address: storeData.address || data.address || null,
+          payment_accounts: Array.isArray(storeData.payment_accounts)
+            ? storeData.payment_accounts
+            : [],
           subscription_plan: plan,
           subscription_start_date:
             storeData.subscription_start_date || data.subscription_start_date,
@@ -113,6 +116,7 @@ export interface UpdateStoreProfileInput {
   phone?: string | null;
   merchant_name?: string | null;
   address?: string | null;
+  payment_accounts?: StorePaymentAccount[];
 }
 
 /**
@@ -155,6 +159,20 @@ export async function updateStoreProfile(
       );
 
       if (!rpcErr && rpcRes) {
+        if (input.payment_accounts !== undefined) {
+          const accountsPayload = input.payment_accounts;
+          if (activeStoreId) {
+            await supabase
+              .from('stores')
+              .update({ payment_accounts: accountsPayload })
+              .eq('id', activeStoreId);
+          } else {
+            await supabase
+              .from('stores')
+              .update({ payment_accounts: accountsPayload })
+              .eq('owner_id', user.id);
+          }
+        }
         // Sincronizar en memoria en Zustand
         const current = useStore.getState().profile;
         if (current) {
@@ -164,6 +182,10 @@ export async function updateStoreProfile(
             phone: cleanPhone,
             merchant_name: cleanMerchantName || current.merchant_name,
             address: cleanAddress !== undefined ? cleanAddress : current.address,
+            payment_accounts:
+              input.payment_accounts !== undefined
+                ? input.payment_accounts
+                : current.payment_accounts,
           });
         }
         return { success: true };
@@ -179,6 +201,9 @@ export async function updateStoreProfile(
     };
     if (cleanAddress !== undefined) {
       storePayload.address = cleanAddress;
+    }
+    if (input.payment_accounts !== undefined) {
+      storePayload.payment_accounts = input.payment_accounts;
     }
 
     if (activeStoreId) {
@@ -229,6 +254,10 @@ export async function updateStoreProfile(
         phone: cleanPhone,
         merchant_name: cleanMerchantName || current.merchant_name,
         address: cleanAddress !== undefined ? cleanAddress : current.address,
+        payment_accounts:
+          input.payment_accounts !== undefined
+            ? input.payment_accounts
+            : current.payment_accounts,
       });
     }
 

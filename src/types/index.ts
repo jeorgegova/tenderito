@@ -10,12 +10,25 @@ export type EstadoServidor =
   | 'synced'
   | 'error';
 
+export type PaymentStatus = 'completed' | 'cancelled' | 'pending_confirmation' | 'rejected';
+export type PaymentMethod = 'cash' | 'transfer';
+
+export interface StorePaymentAccount {
+  id: string;
+  bank_name: string;
+  account_type?: string;
+  account_number: string;
+  holder_name?: string;
+  notes?: string;
+}
+
 export interface Profile {
   id: string;
   store_name: string;
   merchant_name: string;
   phone: string | null;
   address?: string | null;
+  payment_accounts?: StorePaymentAccount[];
   subscription_plan: SubscriptionPlan | string;
   subscription_start_date?: string | null;
   subscription_end_date?: string | null;
@@ -88,7 +101,12 @@ export interface CustomerStore {
   credit_limit: number;
   free_plan_selected?: boolean;
   active: boolean;
-  stores?: {store_name: string; phone: string | null; address: string | null};
+  stores?: {
+    store_name: string;
+    phone: string | null;
+    address: string | null;
+    payment_accounts?: StorePaymentAccount[] | null;
+  };
 }
 
 export interface UserStore {
@@ -124,9 +142,38 @@ export interface Payment {
   amount: number;
   payment_date: string;
   notes: string | null;
-  status?: 'completed' | 'cancelled';
+  status?: PaymentStatus;
+  payment_method?: PaymentMethod;
+  transfer_account?: StorePaymentAccount | null;
+  receipt_url?: string | null;
+  receipt_path?: string | null;
+  rejection_reason?: string | null;
+  confirmed_at?: string | null;
+  reminded_at?: string | null;
   created_at: string;
   estadoServidor?: EstadoServidor;
+}
+
+export interface TransferPaymentItem {
+  id: string;
+  store_id: string;
+  customer_id: string;
+  amount: number;
+  notes: string | null;
+  payment_date: string;
+  created_at: string;
+  status: PaymentStatus;
+  payment_method: PaymentMethod;
+  transfer_account: StorePaymentAccount | null;
+  receipt_url: string | null;
+  receipt_path: string | null;
+  rejection_reason: string | null;
+  confirmed_at: string | null;
+  reminded_at: string | null;
+  customer_name: string;
+  customer_alias: string | null;
+  customer_phone: string | null;
+  customer_document: string | null;
 }
 
 export interface NewCreditInput {

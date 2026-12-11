@@ -7,6 +7,7 @@ import {
   DeviceEventEmitter,
   Easing,
   FlatList,
+  Image,
   Keyboard,
   LayoutAnimation,
   Linking,
@@ -28,6 +29,8 @@ import NetInfo from '@react-native-community/netinfo';
 import { Card } from '../components/ui/Card';
 import { NotebookPaper } from '../components/ui/NotebookPaper';
 import { Button } from '../components/ui/Button';
+import { CustomerTransferModal } from '../components/ui/CustomerTransferModal';
+import { remindPendingTransferPayment } from '../services/transferPayments';
 import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { MagnetFilterBar } from '../components/ui/MagnetFilterBar';
@@ -156,6 +159,9 @@ export function CustomerHomeScreen() {
   const [searchConcept, setSearchConcept] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [selectedDetailMovement, setSelectedDetailMovement] = useState<any | null>(null);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+  const [remindingTransfer, setRemindingTransfer] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
 
@@ -545,12 +551,23 @@ export function CustomerHomeScreen() {
       .map((p: any) => ({
         id: p.id,
         kind: 'payment' as const,
-        title: p.notes ? `Abono: ${p.notes}` : 'Abono entregado a la tienda',
+        title: p.notes
+          ? `Abono: ${p.notes}`
+          : p.payment_method === 'transfer'
+          ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
+          : 'Abono entregado a la tienda',
         amount: Number(p.amount || 0),
         date: p.payment_date,
         dueDate: null,
         status: p.status || 'completed',
         notes: p.notes,
+        payment_method: p.payment_method || 'cash',
+        transfer_account: p.transfer_account || null,
+        receipt_url: p.receipt_url || null,
+        rejection_reason: p.rejection_reason || null,
+        reminded_at: p.reminded_at || null,
+        store_id: p.store_id,
+        customer_id: p.customer_id,
       }));
 
     return [...credits, ...payments].sort(
@@ -558,7 +575,7 @@ export function CustomerHomeScreen() {
     );
   }, [data, selectedStoreId]);
 
-  // Totales de la tienda seleccionada (excluye cancelados)
+  // Totales de la tienda seleccionada (excluye cancelados, pendientes por confirmar y rechazados)
   const storeTotals = useMemo(() => {
     let creditsSum = 0;
     let paymentsSum = 0;
@@ -567,12 +584,22 @@ export function CustomerHomeScreen() {
       if (m.kind === 'credit') {
         creditsSum += m.amount;
       }
-      if (m.kind === 'payment') {
+      if (
+        m.kind === 'payment' &&
+        m.status !== 'pending_confirmation' &&
+        m.status !== 'rejected'
+      ) {
         paymentsSum += m.amount;
       }
     });
     return { creditsSum, paymentsSum };
   }, [storeMovements]);
+
+  const pendingTransferAmount = useMemo(() => {
+    return (data?.payments ?? [])
+      .filter((p: any) => p.store_id === selectedStoreId && p.status === 'pending_confirmation')
+      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+  }, [data?.payments, selectedStoreId]);
 
   // Mapa de estados reales de pago ('paid' | 'partially_paid' | null) para las compras fiadas de la tienda
   // Lee directamente la columna `status` mantenida por el trigger en PostgreSQL
@@ -679,6 +706,7 @@ export function CustomerHomeScreen() {
   const storeInfo: any = Array.isArray(rawStores) ? rawStores[0] : rawStores;
   const storeName = storeInfo?.store_name ?? 'Tienda de barrio';
   const currentBalance = Number(selectedStore?.current_balance || 0);
+  const remainingAfterPending = Math.max(0, currentBalance - pendingTransferAmount);
   const creditLimit = Number(selectedStore?.credit_limit || 0);
   const isPaid = currentBalance === 0;
 
@@ -864,14 +892,30 @@ export function CustomerHomeScreen() {
               </View>
             </View>
 
-            {storeInfo?.phone ? (
-              <TouchableOpacity
-                style={styles.callStoreBtn}
-                onPress={() => handleCallStore(storeInfo.phone)}
-                activeOpacity={0.85}>
-                <Ionicons name="call" size={16} color="#FFFFFF" />
-                <Text style={styles.callStoreBtnText}>Llamar a la tienda</Text>
-              </TouchableOpacity>
+            {(storeInfo?.phone || currentBalance > 0) ? (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {storeInfo?.phone ? (
+                  <TouchableOpacity
+                    style={[styles.callStoreBtn, { flex: 1 }]}
+                    onPress={() => handleCallStore(storeInfo.phone)}
+                    activeOpacity={0.85}>
+                    <Ionicons name="call" size={16} color="#FFFFFF" />
+                    <Text style={styles.callStoreBtnText}>Llamar a la tienda</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {currentBalance > 0 && remainingAfterPending > 0 ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.callStoreBtn,
+                      { flex: 1, backgroundColor: Colors.primary },
+                    ]}
+                    onPress={() => setTransferModalOpen(true)}
+                    activeOpacity={0.85}>
+                    <Ionicons name="card-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.callStoreBtnText}>Abonar</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : null}
 
             {/* Saldo en superficie diferenciada y amigable */}
@@ -910,6 +954,27 @@ export function CustomerHomeScreen() {
                   ? 'No tienes ninguna deuda pendiente con este tendero.'
                   : 'Este es el dinero que te falta por pagar.'}
               </Text>
+              {!isPaid && pendingTransferAmount > 0 ? (
+                <View
+                  style={{
+                    marginTop: 10,
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    borderRadius: 12,
+                    backgroundColor: '#FEF3C7',
+                    borderWidth: 1,
+                    borderColor: '#FDE68A',
+                    width: '100%',
+                    alignItems: 'center',
+                  }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>
+                    En validación: {formatCOP(pendingTransferAmount)}
+                  </Text>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginTop: 2 }}>
+                    Saldo si se aprueban: {formatCOP(remainingAfterPending)}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </Card>
 
@@ -1143,6 +1208,8 @@ export function CustomerHomeScreen() {
                 {filteredStoreMovements.map(item => {
                   const isCredit = item.kind === 'credit';
                   const isCancelled = item.status === 'cancelled';
+                  const isRejected = !isCredit && item.status === 'rejected';
+                  const isMuted = isCancelled || isRejected;
                   const overdue = isCredit && !isCancelled && isOverdueBogota(item.dueDate);
                   const paymentTag = isCredit && !isCancelled ? (creditStatusMap[item.id] ?? null) : null;
 
@@ -1151,7 +1218,7 @@ export function CustomerHomeScreen() {
                       key={item.id}
                       style={[
                         styles.tableRow,
-                        isCancelled && styles.tableRowCancelled,
+                        isMuted && styles.tableRowCancelled,
                       ]}>
                       {/* Cinta diagonal de esquina (Pagado / Abonado) */}
                       {paymentTag && (
@@ -1173,7 +1240,7 @@ export function CustomerHomeScreen() {
                         <Text
                           style={[
                             styles.rowDateText,
-                            isCancelled && styles.textCancelled,
+                            isMuted && styles.textCancelled,
                           ]}>
                           {formatDateCompact(item.date)}
                         </Text>
@@ -1188,7 +1255,7 @@ export function CustomerHomeScreen() {
                           <Text
                             style={[
                               styles.rowConceptTitle,
-                              isCancelled && styles.textCancelled,
+                              isMuted && styles.textCancelled,
                             ]}
                             numberOfLines={6}>
                             {item.title}
@@ -1213,6 +1280,51 @@ export function CustomerHomeScreen() {
                                 {isCredit ? 'Compra fiada (+)' : 'Abono realizado (-)'}
                               </Text>
                             </View>
+                          ) : !isCredit && item.status === 'pending_confirmation' ? (
+                            <View
+                              style={[
+                                styles.kindBadge,
+                                { backgroundColor: '#FEF3C7' },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.kindBadgeText,
+                                  { color: '#B45309' },
+                                ]}>
+                                Por confirmar (Transferencia)
+                              </Text>
+                            </View>
+                          ) : isRejected ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <View
+                                style={[
+                                  styles.kindBadge,
+                                  { backgroundColor: '#E2E8F0' },
+                                ]}>
+                                <Text
+                                  style={[
+                                    styles.kindBadgeText,
+                                    { color: '#64748B' },
+                                  ]}>
+                                  Abono rechazado
+                                </Text>
+                              </View>
+                              {remainingAfterPending > 0 ? (
+                                <TouchableOpacity
+                                  onPress={() => setTransferModalOpen(true)}
+                                  activeOpacity={0.8}
+                                  style={{
+                                    backgroundColor: Colors.primary,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                    borderRadius: 6,
+                                  }}>
+                                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
+                                    Crear nuevo abono
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : null}
+                            </View>
                           ) : (
                             <View
                               style={[
@@ -1230,6 +1342,8 @@ export function CustomerHomeScreen() {
                                 ]}>
                                 {isCredit
                                   ? 'Compra fiada (+)'
+                                  : item.payment_method === 'transfer'
+                                  ? 'Abono transferencia (-)'
                                   : 'Abono realizado (-)'}
                               </Text>
                             </View>
@@ -1253,7 +1367,7 @@ export function CustomerHomeScreen() {
                               style={[
                                 styles.rowDueDate,
                                 overdue && styles.rowDueDateOverdue,
-                                isCancelled && styles.textCancelled,
+                                isMuted && styles.textCancelled,
                               ]}>
                               {overdue
                                 ? `Vencido: ${formatDateCompact(item.dueDate)}`
@@ -1271,7 +1385,7 @@ export function CustomerHomeScreen() {
                             isCredit
                               ? styles.rowAmountCredit
                               : styles.rowAmountPayment,
-                            isCancelled && styles.textCancelled,
+                            isMuted && styles.textCancelled,
                           ]}>
                           {isCredit ? '+' : '−'}
                           {formatCOP(item.amount)}
@@ -1966,6 +2080,153 @@ export function CustomerHomeScreen() {
                   </View>
                 )}
 
+                {selectedDetailMovement.kind === 'payment' && (
+                  <View
+                    style={{
+                      backgroundColor: '#F8FAFC',
+                      borderWidth: 1,
+                      borderColor: Colors.border,
+                      borderRadius: 12,
+                      padding: 10,
+                      gap: 4,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                      Método:{' '}
+                      <Text style={{ color: Colors.text }}>
+                        {selectedDetailMovement.payment_method === 'transfer'
+                          ? 'Transferencia'
+                          : 'Efectivo / Caja'}
+                      </Text>
+                    </Text>
+                    {selectedDetailMovement.payment_method === 'transfer' && (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                        Estado:{' '}
+                        <Text
+                          style={{
+                            color:
+                              selectedDetailMovement.status === 'pending_confirmation'
+                                ? '#B45309'
+                                : selectedDetailMovement.status === 'rejected'
+                                ? '#B91C1C'
+                                : '#15803D',
+                          }}>
+                          {selectedDetailMovement.status === 'pending_confirmation'
+                            ? 'Por confirmar'
+                            : selectedDetailMovement.status === 'rejected'
+                            ? 'Rechazado'
+                            : 'Confirmado'}
+                        </Text>
+                      </Text>
+                    )}
+                    {selectedDetailMovement.transfer_account ? (
+                      <Text style={{ fontSize: 12, color: Colors.text, fontWeight: '600' }}>
+                        Cuenta: {selectedDetailMovement.transfer_account.bank_name} ·{' '}
+                        {selectedDetailMovement.transfer_account.account_number}
+                      </Text>
+                    ) : null}
+                    {selectedDetailMovement.rejection_reason ? (
+                      <Text style={{ fontSize: 12, color: Colors.destructive, fontWeight: '600' }}>
+                        Motivo: {selectedDetailMovement.rejection_reason}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+
+                {selectedDetailMovement.payment_method === 'transfer' &&
+                selectedDetailMovement.receipt_url ? (
+                  <TouchableOpacity
+                    onPress={() => setPreviewReceiptUrl(selectedDetailMovement.receipt_url)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      paddingVertical: 11,
+                      borderRadius: 12,
+                      borderWidth: 1.5,
+                      borderColor: Colors.primary,
+                      backgroundColor: '#FFF7ED',
+                    }}>
+                    <Ionicons name="image-outline" size={17} color={Colors.primary} />
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: Colors.primary }}>
+                      Ver evidencia / comprobante
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                {selectedDetailMovement.payment_method === 'transfer' &&
+                selectedDetailMovement.status === 'pending_confirmation' ? (
+                  <TouchableOpacity
+                    disabled={remindingTransfer}
+                    onPress={async () => {
+                      if (!selectedDetailMovement.store_id || !selectedDetailMovement.customer_id)
+                        return;
+                      setRemindingTransfer(true);
+                      const res = await remindPendingTransferPayment({
+                        paymentId: selectedDetailMovement.id,
+                        storeId: selectedDetailMovement.store_id,
+                        customerId: selectedDetailMovement.customer_id,
+                        customerName:
+                          data?.customer?.full_name || data?.customer?.name || 'Tu cliente',
+                        amount: selectedDetailMovement.amount,
+                        bankName: selectedDetailMovement.transfer_account?.bank_name,
+                      });
+                      setRemindingTransfer(false);
+                      if (res.success) {
+                        showAlert({
+                          title: 'Recordatorio enviado',
+                          message: 'Se notificó nuevamente a la tienda para validar tu abono.',
+                          type: 'success',
+                        });
+                        queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
+                      } else {
+                        showAlert({
+                          title: 'Aviso',
+                          message: res.error || 'No se pudo enviar el recordatorio.',
+                          type: 'info',
+                        });
+                      }
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      paddingVertical: 11,
+                      borderRadius: 12,
+                      backgroundColor: Colors.primary,
+                    }}>
+                    <Ionicons name="notifications-outline" size={17} color="#FFFFFF" />
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>
+                      {remindingTransfer ? 'Enviando recordatorio…' : 'Recordar a la tienda'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                {selectedDetailMovement.payment_method === 'transfer' &&
+                selectedDetailMovement.status === 'rejected' &&
+                remainingAfterPending > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedDetailMovement(null);
+                      setTransferModalOpen(true);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      paddingVertical: 11,
+                      borderRadius: 12,
+                      backgroundColor: Colors.primary,
+                    }}>
+                    <Ionicons name="card-outline" size={17} color="#FFFFFF" />
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' }}>
+                      Crear nuevo abono
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
                 <Button
                   title="Entendido"
                   variant="secondary"
@@ -1976,6 +2237,66 @@ export function CustomerHomeScreen() {
             )}
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* Modal de abono por transferencia */}
+      {selectedStoreId && data?.customer?.id ? (
+        <CustomerTransferModal
+          visible={transferModalOpen}
+          onClose={() => setTransferModalOpen(false)}
+          storeId={selectedStoreId}
+          storeName={storeInfo?.store_name || 'Tienda'}
+          customerId={data.customer.id}
+          customerName={data.customer.full_name || data.customer.name || 'Cliente'}
+          currentBalance={currentBalance}
+          maxTransferAmount={remainingAfterPending}
+          paymentAccounts={
+            Array.isArray(storeInfo?.payment_accounts) ? storeInfo.payment_accounts : []
+          }
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
+            queryClient.invalidateQueries({ queryKey: ['customer-monthly-counts'] });
+          }}
+        />
+      ) : null}
+
+      {/* Visor de comprobante en pantalla completa */}
+      <Modal
+        visible={Boolean(previewReceiptUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewReceiptUrl(null)}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.9)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <TouchableOpacity
+            onPress={() => setPreviewReceiptUrl(null)}
+            style={{
+              position: 'absolute',
+              top: 44,
+              right: 20,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: 'rgba(255,255,255,0.2)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 10,
+            }}>
+            <Ionicons name="close" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          {previewReceiptUrl ? (
+            <Image
+              source={{ uri: previewReceiptUrl }}
+              resizeMode="contain"
+              style={{ width: '94%', height: '82%', borderRadius: 12 }}
+            />
+          ) : null}
+        </View>
       </Modal>
       {/* Visor de estados para el cliente */}
       {selectedStoreForStatus ? (

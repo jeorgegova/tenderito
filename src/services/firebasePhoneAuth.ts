@@ -12,26 +12,49 @@ export type SmsConfirmationResult = Awaited<ReturnType<typeof signInWithPhoneNum
 export async function sendFirebaseSmsOtp(phoneE164: string): Promise<SmsConfirmationResult> {
   const auth = getAuth();
   auth.languageCode = 'es';
+  try {
+    await signOut(auth);
+  } catch {
+    // ignore
+  }
   return await signInWithPhoneNumber(auth, phoneE164);
 }
 
 /**
  * Confirma el código OTP de 6 dígitos y retorna el Firebase ID Token firmado.
- * Luego cierra la sesión temporal de Firebase Auth.
+ * Si Android ya auto-verificó el SMS en segundo plano (consumiendo la sesión),
+ * reutiliza el usuario ya autenticado en Firebase Auth antes de cerrar sesión.
  */
 export async function confirmFirebaseSmsOtp(
   confirmationResult: SmsConfirmationResult,
   code: string,
 ): Promise<string> {
-  const credential = await confirmationResult.confirm(code.trim());
-  if (!credential?.user) {
-    throw new Error('No se pudo verificar el código SMS.');
-  }
-  const idToken = await credential.user.getIdToken();
+  const auth = getAuth();
   try {
-    await signOut(getAuth());
-  } catch {
-    // ignore
+    const credential = await confirmationResult.confirm(code.trim());
+    if (credential?.user) {
+      const idToken = await credential.user.getIdToken();
+      await signOut(auth).catch(() => {});
+      return idToken;
+    }
+  } catch (err: any) {
+    const errMsg = String(err?.message || err?.code || '').toLowerCase();
+    if (
+      (errMsg.includes('session-expired') || errMsg.includes('code-expired')) &&
+      auth.currentUser
+    ) {
+      const idToken = await auth.currentUser.getIdToken();
+      await signOut(auth).catch(() => {});
+      return idToken;
+    }
+    throw err;
   }
-  return idToken;
+
+  if (auth.currentUser) {
+    const idToken = await auth.currentUser.getIdToken();
+    await signOut(auth).catch(() => {});
+    return idToken;
+  }
+
+  throw new Error('No se pudo verificar el código SMS.');
 }

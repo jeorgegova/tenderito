@@ -63,7 +63,7 @@ export async function fetchCustomerPortal(filters: CustomerPortalFilters = {}) {
   const {data: stores, error: storesError} = await supabase
     .from('customer_stores')
     .select(
-      'customer_id, store_id, current_balance, credit_limit, active, stores(store_name, phone, address)',
+      'customer_id, store_id, current_balance, credit_limit, active, stores(store_name, phone, address, payment_accounts)',
     )
     .eq('customer_id', customer.id)
     .eq('active', true);

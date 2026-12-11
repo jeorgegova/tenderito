@@ -6,6 +6,7 @@ import {
   BackHandler,
   Easing,
   FlatList,
+  Image,
   Keyboard,
   Linking,
   Modal,
@@ -22,6 +23,8 @@ import {
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { SyncBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { PendingTransfersModal } from '../components/ui/PendingTransfersModal';
+import { fetchPendingTransferCount } from '../services/transferPayments';
 import { Card } from '../components/ui/Card';
 import { NotebookPaper } from '../components/ui/NotebookPaper';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
@@ -168,6 +171,14 @@ export function CustomerDetailScreen({ route, navigation }: any) {
   const [searchConcept, setSearchConcept] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [selectedDetailMovement, setSelectedDetailMovement] = useState<any | null>(null);
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+  const [pendingTransfersOpen, setPendingTransfersOpen] = useState(false);
+
+  const { data: pendingTransfersCount = 0 } = useQuery({
+    queryKey: ['pending-transfers-count'],
+    queryFn: () => fetchPendingTransferCount(),
+    refetchInterval: 45000,
+  });
   const [isEditAliasLimitOpen, setIsEditAliasLimitOpen] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
 
@@ -399,13 +410,21 @@ export function CustomerDetailScreen({ route, navigation }: any) {
     const py = (payments.data ?? []).map(p => ({
       id: p.id,
       kind: 'payment' as const,
-      title: p.notes ? `Abono: ${p.notes}` : 'Abono recibido',
+      title: p.notes
+        ? `Abono: ${p.notes}`
+        : p.payment_method === 'transfer'
+        ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
+        : 'Abono recibido',
       amount: Number(p.amount || 0),
       date: p.payment_date,
       dueDate: null,
       status: (p as any).status || 'completed',
       estadoServidor: p.estadoServidor,
       notes: p.notes,
+      payment_method: p.payment_method || 'cash',
+      transfer_account: p.transfer_account || null,
+      receipt_url: p.receipt_url || null,
+      rejection_reason: p.rejection_reason || null,
     }));
 
     return [...cr, ...py].sort(
@@ -815,12 +834,65 @@ export function CustomerDetailScreen({ route, navigation }: any) {
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`Usuario ${profile.merchant_name}. Tocar para abrir menú de perfil`}>
-              <View style={styles.sessionAvatar}>
-                <Ionicons
-                  name="person-outline"
-                  size={11}
-                  color={Colors.primary}
-                />
+              <View style={{ position: 'relative', width: 26, height: 26 }}>
+                <View
+                  style={[
+                    styles.sessionAvatar,
+                    hasProAccess && {
+                      borderWidth: 2,
+                      borderColor: Colors.primary,
+                      backgroundColor: '#FFF7ED',
+                    },
+                  ]}>
+                  <Ionicons
+                    name="person-outline"
+                    size={12}
+                    color={Colors.primary}
+                  />
+                </View>
+                {pendingTransfersCount > 0 ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      top: -4,
+                      right: -4,
+                      minWidth: 16,
+                      height: 16,
+                      paddingHorizontal: 4,
+                      borderRadius: 8,
+                      backgroundColor: '#EF4444',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderWidth: 1.5,
+                      borderColor: '#FFFFFF',
+                      zIndex: 3,
+                    }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 9, fontWeight: '900' }}>
+                      {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                    </Text>
+                  </View>
+                ) : null}
+                {hasProAccess ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      bottom: -4,
+                      alignSelf: 'center',
+                      backgroundColor: Colors.primary,
+                      paddingHorizontal: 4,
+                      paddingVertical: 1,
+                      borderRadius: 6,
+                      borderWidth: 1.2,
+                      borderColor: '#FFFFFF',
+                      zIndex: 2,
+                    }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 6.5, fontWeight: '900', letterSpacing: 0.4 }}>
+                      PRO
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               <View style={styles.sessionCol}>
                 <Text style={styles.sessionRole}>TENDERO</Text>
@@ -862,8 +934,37 @@ export function CustomerDetailScreen({ route, navigation }: any) {
             ]}>
             {/* Encabezado del menú */}
             <View style={styles.menuHeader}>
-              <View style={styles.menuAvatarLarge}>
-                <Ionicons name="person" size={15} color={Colors.primary} />
+              <View style={{ position: 'relative' }}>
+                <View
+                  style={[
+                    styles.menuAvatarLarge,
+                    hasProAccess && {
+                      borderWidth: 2,
+                      borderColor: Colors.primary,
+                      backgroundColor: '#FFF7ED',
+                    },
+                  ]}>
+                  <Ionicons name="person" size={15} color={Colors.primary} />
+                </View>
+                {hasProAccess ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      bottom: -5,
+                      alignSelf: 'center',
+                      backgroundColor: Colors.primary,
+                      paddingHorizontal: 4,
+                      paddingVertical: 1,
+                      borderRadius: 6,
+                      borderWidth: 1.2,
+                      borderColor: '#FFFFFF',
+                    }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 7.5, fontWeight: '900' }}>
+                      PRO
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               <View style={styles.menuHeaderCol}>
                 <Text
@@ -872,12 +973,21 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                   ellipsizeMode="tail">
                   {profile?.merchant_name}
                 </Text>
-                <Text
-                  style={styles.menuRoleText}
-                  numberOfLines={1}
-                  ellipsizeMode="tail">
-                  {profile?.store_name || 'Tendero'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                  <Text
+                    style={styles.menuRoleText}
+                    numberOfLines={1}
+                    ellipsizeMode="tail">
+                    {profile?.store_name || 'Tendero'}
+                  </Text>
+                  {hasProAccess ? (
+                    <View style={{ backgroundColor: '#FFEDD5', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6 }}>
+                      <Text style={{ fontSize: 9, fontWeight: '800', color: Colors.primary }}>
+                        Plan Pro
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
             </View>
 
@@ -897,7 +1007,41 @@ export function CustomerDetailScreen({ route, navigation }: any) {
 
             <View style={styles.menuDivider} />
 
-            {/* Opción 2: Cerrar sesión */}
+            {/* Opción 2: Abonos por confirmar */}
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuVisible(false);
+                setPendingTransfersOpen(true);
+              }}
+              activeOpacity={0.7}>
+              <View style={[styles.menuItemIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="card-outline" size={17} color="#D97706" />
+              </View>
+              <Text style={styles.menuItemText}>Abonos por confirmar</Text>
+              {pendingTransfersCount > 0 ? (
+                <View
+                  style={{
+                    minWidth: 20,
+                    height: 20,
+                    paddingHorizontal: 6,
+                    borderRadius: 10,
+                    backgroundColor: '#EF4444',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
+                    {pendingTransfersCount}
+                  </Text>
+                </View>
+              ) : (
+                <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            {/* Opción 3: Cerrar sesión */}
             <TouchableOpacity
               style={styles.menuItem}
               onPress={handleLogout}
@@ -1317,6 +1461,8 @@ export function CustomerDetailScreen({ route, navigation }: any) {
               {filteredMovements.map((item, index) => {
                 const isCredit = item.kind === 'credit';
                 const isCancelled = item.status === 'cancelled';
+                const isRejected = !isCredit && item.status === 'rejected';
+                const isMuted = isCancelled || isRejected;
                 const overdue =
                   isCredit && !isCancelled && isOverdue(item.dueDate);
                 const paymentTag = isCredit && !isCancelled ? (creditStatusMap[item.id] ?? null) : null;
@@ -1327,7 +1473,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                     style={[
                       styles.tableRow,
                       index % 2 === 1 && styles.tableRowAlt,
-                      isCancelled && styles.tableRowCancelled,
+                      isMuted && styles.tableRowCancelled,
                     ]}>
                     {/* Cinta diagonal de esquina (Pagado / Abonado) */}
                     {paymentTag && (
@@ -1349,7 +1495,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                       <Text
                         style={[
                           styles.rowDateText,
-                          isCancelled && styles.textCancelled,
+                          isMuted && styles.textCancelled,
                         ]}>
                         {formatDateCompact(item.date)}
                       </Text>
@@ -1364,7 +1510,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                         <Text
                           style={[
                             styles.rowConceptTitle,
-                            isCancelled && styles.textCancelled,
+                            isMuted && styles.textCancelled,
                           ]}
                           numberOfLines={6}>
                           {item.title}
@@ -1406,6 +1552,34 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                                 : 'Abono recibido (-)'}
                             </Text>
                           </View>
+                        ) : !isCredit && item.status === 'pending_confirmation' ? (
+                          <View
+                            style={[
+                              styles.kindBadge,
+                              { backgroundColor: '#FEF3C7' },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.kindBadgeText,
+                                { color: '#B45309' },
+                              ]}>
+                              Por confirmar (Transferencia)
+                            </Text>
+                          </View>
+                        ) : isRejected ? (
+                          <View
+                            style={[
+                              styles.kindBadge,
+                              { backgroundColor: '#E2E8F0' },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.kindBadgeText,
+                                { color: '#64748B' },
+                              ]}>
+                              Abono rechazado
+                            </Text>
+                          </View>
                         ) : (
                           <View
                             style={[
@@ -1423,6 +1597,8 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                               ]}>
                               {isCredit
                                 ? 'Compra fiada (+)'
+                                : item.payment_method === 'transfer'
+                                ? 'Abono transferencia (-)'
                                 : 'Abono recibido (-)'}
                             </Text>
                           </View>
@@ -1447,7 +1623,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                             style={[
                               styles.rowDueDate,
                               overdue && styles.rowDueDateOverdue,
-                              isCancelled && styles.textCancelled,
+                              isMuted && styles.textCancelled,
                             ]}>
                             {overdue
                               ? `Vencido: ${formatDateCompact(item.dueDate)}`
@@ -1465,7 +1641,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                           isCredit
                             ? styles.rowAmountCredit
                             : styles.rowAmountPayment,
-                          isCancelled && styles.textCancelled,
+                          isMuted && styles.textCancelled,
                         ]}>
                         {isCredit ? '+' : '−'}
                         {formatCOP(item.amount)}
@@ -1723,6 +1899,11 @@ export function CustomerDetailScreen({ route, navigation }: any) {
         </Pressable>
       </Modal>
 
+      <PendingTransfersModal
+        visible={pendingTransfersOpen}
+        onClose={() => setPendingTransfersOpen(false)}
+      />
+
       {/* Modal de edición de alias y tope de crédito */}
       {customer.data && (
         <EditCustomerAliasLimitModal
@@ -1836,6 +2017,80 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                   </View>
                 )}
 
+                {selectedDetailMovement.kind === 'payment' && (
+                  <View
+                    style={{
+                      backgroundColor: '#F8FAFC',
+                      borderWidth: 1,
+                      borderColor: Colors.border,
+                      borderRadius: 12,
+                      padding: 10,
+                      gap: 4,
+                    }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                      Método:{' '}
+                      <Text style={{ color: Colors.text }}>
+                        {selectedDetailMovement.payment_method === 'transfer'
+                          ? 'Transferencia'
+                          : 'Efectivo / Caja'}
+                      </Text>
+                    </Text>
+                    {selectedDetailMovement.payment_method === 'transfer' && (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                        Estado:{' '}
+                        <Text
+                          style={{
+                            color:
+                              selectedDetailMovement.status === 'pending_confirmation'
+                                ? '#B45309'
+                                : selectedDetailMovement.status === 'rejected'
+                                ? '#B91C1C'
+                                : '#15803D',
+                          }}>
+                          {selectedDetailMovement.status === 'pending_confirmation'
+                            ? 'Por confirmar'
+                            : selectedDetailMovement.status === 'rejected'
+                            ? 'Rechazado'
+                            : 'Confirmado'}
+                        </Text>
+                      </Text>
+                    )}
+                    {selectedDetailMovement.transfer_account ? (
+                      <Text style={{ fontSize: 12, color: Colors.text, fontWeight: '600' }}>
+                        Cuenta: {selectedDetailMovement.transfer_account.bank_name} ·{' '}
+                        {selectedDetailMovement.transfer_account.account_number}
+                      </Text>
+                    ) : null}
+                    {selectedDetailMovement.rejection_reason ? (
+                      <Text style={{ fontSize: 12, color: Colors.destructive, fontWeight: '600' }}>
+                        Motivo: {selectedDetailMovement.rejection_reason}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+
+                {selectedDetailMovement.payment_method === 'transfer' &&
+                selectedDetailMovement.receipt_url ? (
+                  <TouchableOpacity
+                    onPress={() => setPreviewReceiptUrl(selectedDetailMovement.receipt_url)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      paddingVertical: 11,
+                      borderRadius: 12,
+                      borderWidth: 1.5,
+                      borderColor: Colors.primary,
+                      backgroundColor: '#FFF7ED',
+                    }}>
+                    <Ionicons name="image-outline" size={17} color={Colors.primary} />
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: Colors.primary }}>
+                      Ver evidencia / comprobante
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
                 <Button
                   title="Entendido"
                   variant="secondary"
@@ -1846,6 +2101,50 @@ export function CustomerDetailScreen({ route, navigation }: any) {
             )}
           </Pressable>
         </Pressable>
+      </Modal>
+
+      <PendingTransfersModal
+        visible={pendingTransfersOpen}
+        onClose={() => setPendingTransfersOpen(false)}
+      />
+
+      {/* Visor de comprobante en pantalla completa */}
+      <Modal
+        visible={Boolean(previewReceiptUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewReceiptUrl(null)}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.9)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <TouchableOpacity
+            onPress={() => setPreviewReceiptUrl(null)}
+            style={{
+              position: 'absolute',
+              top: 44,
+              right: 20,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: 'rgba(255,255,255,0.2)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 10,
+            }}>
+            <Ionicons name="close" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          {previewReceiptUrl ? (
+            <Image
+              source={{ uri: previewReceiptUrl }}
+              resizeMode="contain"
+              style={{ width: '94%', height: '82%', borderRadius: 12 }}
+            />
+          ) : null}
+        </View>
       </Modal>
 
       <FooterMenu active="Clientes" />

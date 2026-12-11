@@ -26,19 +26,37 @@ export async function fetchPaymentsByCustomer(
     query += ` ORDER BY payment_date DESC;`;
     const rows = await getData(db, query, params);
 
-    return rows.map((r: any) => ({
-      id: r.server_id || r.local_id,
-      customer_id: r.customer_id,
-      credit_id: r.credit_id,
-      store_id: r.store_id || '',
-      amount: Number(r.amount),
-      notes: r.notes,
-      status: (r.status || 'completed') as any,
-      payment_date: r.payment_date,
-      estadoServidor: (r.sync_status || r.estadoServidor || 'synced') as any,
-      created_by: r.created_by || '',
-      created_at: r.created_at,
-    }));
+    return rows.map((r: any) => {
+      let parsedAccount = null;
+      if (r.transfer_account) {
+        try {
+          parsedAccount =
+            typeof r.transfer_account === 'string'
+              ? JSON.parse(r.transfer_account)
+              : r.transfer_account;
+        } catch (_e) {}
+      }
+      return {
+        id: r.server_id || r.local_id,
+        customer_id: r.customer_id,
+        credit_id: r.credit_id,
+        store_id: r.store_id || '',
+        amount: Number(r.amount),
+        notes: r.notes,
+        status: (r.status || 'completed') as any,
+        payment_method: (r.payment_method || 'cash') as any,
+        transfer_account: parsedAccount,
+        receipt_url: r.receipt_url || null,
+        receipt_path: r.receipt_path || null,
+        rejection_reason: r.rejection_reason || null,
+        confirmed_at: r.confirmed_at || null,
+        reminded_at: r.reminded_at || null,
+        payment_date: r.payment_date,
+        estadoServidor: (r.sync_status || r.estadoServidor || 'synced') as any,
+        created_by: r.created_by || '',
+        created_at: r.created_at,
+      };
+    });
   } catch (_e) {
     return [];
   }

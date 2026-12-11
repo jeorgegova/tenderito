@@ -315,8 +315,8 @@ export function ForgotPasswordScreen({ route, navigation }: any) {
       let friendly = err?.message || 'El código SMS es incorrecto o venció.';
       if (rawMsg.includes('invalid-verification-code')) {
         friendly = 'El código SMS ingresado es incorrecto. Revísalo e intenta de nuevo.';
-      } else if (rawMsg.includes('code-expired')) {
-        friendly = 'El código SMS venció. Solicita uno nuevo.';
+      } else if (rawMsg.includes('code-expired') || rawMsg.includes('session-expired')) {
+        friendly = 'El código SMS venció. Toca "Reenviar SMS" para solicitar uno nuevo.';
       }
       showAlert({
         title: 'No se pudo restablecer',

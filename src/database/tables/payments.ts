@@ -23,6 +23,21 @@ export async function createPaymentsTable(db: any) {
     );
   `);
 
+  const extraColumns = [
+    "ALTER TABLE payments ADD COLUMN payment_method TEXT DEFAULT 'cash'",
+    'ALTER TABLE payments ADD COLUMN transfer_account TEXT',
+    'ALTER TABLE payments ADD COLUMN receipt_url TEXT',
+    'ALTER TABLE payments ADD COLUMN receipt_path TEXT',
+    'ALTER TABLE payments ADD COLUMN rejection_reason TEXT',
+    'ALTER TABLE payments ADD COLUMN confirmed_at TEXT',
+    'ALTER TABLE payments ADD COLUMN reminded_at TEXT',
+  ];
+  for (const sql of extraColumns) {
+    try {
+      await db.executeAsync(sql);
+    } catch (_e) {}
+  }
+
   await db.executeAsync(
     'CREATE INDEX IF NOT EXISTS idx_payments_estado_servidor ON payments(estadoServidor);',
   );

@@ -713,9 +713,11 @@ export async function insertOrReplacePayment(db: any, p: any) {
     db,
     `INSERT OR REPLACE INTO payments (
        local_id, server_id, customer_id, credit_id, store_id,
-       amount, notes, status, payment_date, estadoServidor, sync_status,
-       last_synced_at, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+       amount, notes, status, payment_date,
+       payment_method, transfer_account, receipt_url, receipt_path,
+       rejection_reason, confirmed_at, reminded_at,
+       estadoServidor, sync_status, last_synced_at, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       localId,
       p.id,
@@ -726,6 +728,13 @@ export async function insertOrReplacePayment(db: any, p: any) {
       p.notes || null,
       p.status || 'completed',
       p.payment_date || now,
+      p.payment_method || 'cash',
+      p.transfer_account ? JSON.stringify(p.transfer_account) : null,
+      p.receipt_url || null,
+      p.receipt_path || null,
+      p.rejection_reason || null,
+      p.confirmed_at || null,
+      p.reminded_at || null,
       'synced',
       'synced',
       now,
@@ -802,7 +811,7 @@ async function pullRemoteData(db: any): Promise<boolean> {
     let payQuery = supabase
       .from('payments')
       .select(
-        'id, store_id, customer_id, credit_id, amount, notes, status, payment_date, created_at',
+        'id, store_id, customer_id, credit_id, amount, notes, status, payment_date, created_at, payment_method, transfer_account, receipt_url, receipt_path, rejection_reason, confirmed_at, reminded_at',
       )
       .eq('store_id', activeStoreId)
       .order('created_at', {ascending: true})
@@ -826,6 +835,34 @@ async function pullRemoteData(db: any): Promise<boolean> {
       });
       await saveWriteDate(db, 'payments', maxPayDate, activeStoreId);
     }
+
+    // Re-sincronizar abonos por transferencia que quedaron pendientes localmente para reflejar confirmación/rechazo
+    try {
+      const pendingLocal = await getData(
+        db,
+        `SELECT server_id FROM payments
+         WHERE store_id = ?
+           AND server_id IS NOT NULL
+           AND (status = 'pending_confirmation' OR (status = 'rejected' AND receipt_url IS NULL))`,
+        [activeStoreId],
+      );
+      if (pendingLocal.length > 0) {
+        const ids = pendingLocal.map((r: any) => r.server_id).filter(Boolean);
+        const {data: refreshedPending} = await supabase
+          .from('payments')
+          .select(
+            'id, store_id, customer_id, credit_id, amount, notes, status, payment_date, created_at, payment_method, transfer_account, receipt_url, receipt_path, rejection_reason, confirmed_at, reminded_at',
+          )
+          .in('id', ids);
+        if (refreshedPending?.length) {
+          await executeInTransaction(db, async () => {
+            for (const p of refreshedPending as any[]) {
+              await insertOrReplacePayment(db, {...p, store_id: activeStoreId});
+            }
+          });
+        }
+      }
+    } catch (_pendingSyncErr) {}
 
     // 4. Descarga de planes de suscripción parametrizables
     try {

@@ -16,6 +16,7 @@ import { Input } from './Input';
 import { Button } from './Button';
 import { showAlert } from './AlertModal';
 import { updateStoreProfile } from '../../services/profile';
+import type { StorePaymentAccount } from '../../types';
 
 export interface EditStoreModalProps {
   visible: boolean;
@@ -24,6 +25,7 @@ export interface EditStoreModalProps {
   initialPhone?: string | null;
   initialMerchantName?: string | null;
   initialAddress?: string | null;
+  initialPaymentAccounts?: StorePaymentAccount[];
   onSaved: () => void;
 }
 
@@ -34,12 +36,21 @@ export function EditStoreModal({
   initialPhone,
   initialMerchantName,
   initialAddress,
+  initialPaymentAccounts,
   onSaved,
 }: EditStoreModalProps) {
   const [storeName, setStoreName] = useState(initialStoreName || '');
   const [phone, setPhone] = useState(initialPhone || '');
   const [merchantName, setMerchantName] = useState(initialMerchantName || '');
   const [address, setAddress] = useState(initialAddress || '');
+  const [paymentAccounts, setPaymentAccounts] = useState<StorePaymentAccount[]>(
+    initialPaymentAccounts || [],
+  );
+  const [showAddAccount, setShowAddAccount] = useState(false);
+  const [accBank, setAccBank] = useState('');
+  const [accType, setAccType] = useState('Ahorros');
+  const [accNumber, setAccNumber] = useState('');
+  const [accHolder, setAccHolder] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,10 +63,23 @@ export function EditStoreModal({
       setPhone(initialPhone || '');
       setMerchantName(initialMerchantName || '');
       setAddress(initialAddress || '');
+      setPaymentAccounts(Array.isArray(initialPaymentAccounts) ? initialPaymentAccounts : []);
+      setShowAddAccount(false);
+      setAccBank('');
+      setAccType('Ahorros');
+      setAccNumber('');
+      setAccHolder('');
       setError(null);
       setLoading(false);
     }
-  }, [visible, initialStoreName, initialPhone, initialMerchantName, initialAddress]);
+  }, [
+    visible,
+    initialStoreName,
+    initialPhone,
+    initialMerchantName,
+    initialAddress,
+    initialPaymentAccounts,
+  ]);
 
   // Listener para elevar y adaptar la vista cuando el teclado se abre en móvil
   useEffect(() => {
@@ -90,6 +114,24 @@ export function EditStoreModal({
       return;
     }
 
+    let nextAccounts = paymentAccounts;
+    if (showAddAccount && (accBank.trim() || accNumber.trim())) {
+      if (!accBank.trim() || !accNumber.trim()) {
+        setError('Completa el banco/billetera y el número de cuenta antes de guardar.');
+        return;
+      }
+      nextAccounts = [
+        ...paymentAccounts,
+        {
+          id: `acc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          bank_name: accBank.trim(),
+          account_type: accType.trim() || undefined,
+          account_number: accNumber.trim(),
+          holder_name: accHolder.trim() || undefined,
+        },
+      ];
+    }
+
     setLoading(true);
     setError(null);
 
@@ -98,6 +140,7 @@ export function EditStoreModal({
       phone: cleanPhone,
       merchant_name: merchantName.trim() || null,
       address: address.trim() || null,
+      payment_accounts: nextAccounts,
     });
 
     setLoading(false);
@@ -225,6 +268,195 @@ export function EditStoreModal({
                   }, 150);
                 }}
               />
+
+              {/* Cuentas bancarias / transferencias para recibir abonos */}
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: Colors.border,
+                  paddingTop: 14,
+                  marginTop: 6,
+                }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 6,
+                  }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="card-outline" size={17} color={Colors.primary} />
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: Colors.text }}>
+                      Cuentas para transferencias
+                    </Text>
+                  </View>
+                  {!showAddAccount && (
+                    <TouchableOpacity
+                      onPress={() => setShowAddAccount(true)}
+                      disabled={loading}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        backgroundColor: Colors.primaryLight,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 99,
+                      }}>
+                      <Ionicons name="add-circle-outline" size={15} color={Colors.primary} />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.primary }}>
+                        Agregar
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <Text style={{ fontSize: 12, color: Colors.textSecondary, marginBottom: 10 }}>
+                  Tus clientes podrán ver estas cuentas para transferirte abonos y subir el comprobante.
+                </Text>
+
+                {paymentAccounts.map(acc => (
+                  <View
+                    key={acc.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: 10,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: Colors.border,
+                      backgroundColor: '#F8FAFC',
+                      marginBottom: 8,
+                    }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.text }}>
+                        {acc.bank_name}
+                        {acc.account_type ? ` · ${acc.account_type}` : ''}
+                      </Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: Colors.primary, marginTop: 2 }}>
+                        {acc.account_number}
+                      </Text>
+                      {acc.holder_name ? (
+                        <Text style={{ fontSize: 11.5, color: Colors.textSecondary }}>
+                          Titular: {acc.holder_name}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setPaymentAccounts(prev => prev.filter(item => item.id !== acc.id))
+                      }
+                      disabled={loading}
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 15,
+                        backgroundColor: '#FEE2E2',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <Ionicons name="trash-outline" size={15} color={Colors.destructive} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+
+                {showAddAccount && (
+                  <View
+                    style={{
+                      padding: 12,
+                      borderRadius: 14,
+                      backgroundColor: '#FFF7ED',
+                      borderWidth: 1,
+                      borderColor: '#FED7AA',
+                      gap: 8,
+                    }}>
+                    <Input
+                      label="Banco o billetera *"
+                      value={accBank}
+                      onChangeText={setAccBank}
+                      placeholder="Ej: Nequi, Daviplata, Bancolombia"
+                      editable={!loading}
+                    />
+                    <Input
+                      label="Tipo (opcional)"
+                      value={accType}
+                      onChangeText={setAccType}
+                      placeholder="Ahorros / Bre-B"
+                      editable={!loading}
+                    />
+                    <Input
+                      label="Número / Celular *"
+                      value={accNumber}
+                      onChangeText={setAccNumber}
+                      placeholder="Ej: 3001234567"
+                      editable={!loading}
+                    />
+                    <Input
+                      label="Nombre del titular (opcional)"
+                      value={accHolder}
+                      onChangeText={setAccHolder}
+                      placeholder="Ej: Jorge González"
+                      editable={!loading}
+                    />
+                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowAddAccount(false);
+                          setAccBank('');
+                          setAccNumber('');
+                          setAccHolder('');
+                        }}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: Colors.border,
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: 10,
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                        }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.textSecondary }}>
+                          Cancelar
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (!accBank.trim() || !accNumber.trim()) {
+                            setError('Ingresa el banco/billetera y el número de cuenta.');
+                            return;
+                          }
+                          setPaymentAccounts(prev => [
+                            ...prev,
+                            {
+                              id: `acc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                              bank_name: accBank.trim(),
+                              account_type: accType.trim() || undefined,
+                              account_number: accNumber.trim(),
+                              holder_name: accHolder.trim() || undefined,
+                            },
+                          ]);
+                          setAccBank('');
+                          setAccType('Ahorros');
+                          setAccNumber('');
+                          setAccHolder('');
+                          setShowAddAccount(false);
+                          setError(null);
+                        }}
+                        style={{
+                          backgroundColor: Colors.primary,
+                          borderRadius: 10,
+                          paddingHorizontal: 14,
+                          paddingVertical: 7,
+                        }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
+                          Añadir a la lista
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
             </ScrollView>
 
             {/* Botones de acción siempre visibles al pie del modal */}

@@ -20,6 +20,8 @@ import {useResponsive} from '../../hooks/useResponsive';
 import {useSync} from '../../hooks/useSync';
 import {confirmLogout} from '../../lib/session';
 import {calculateSubscriptionStatus} from '../../services/plans';
+import {fetchPendingTransferCount} from '../../services/transferPayments';
+import {PendingTransfersModal} from './PendingTransfersModal';
 
 export function Header({
   title,
@@ -43,6 +45,13 @@ export function Header({
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const {isSmall, isTablet, maxContentWidth, width} = useResponsive();
+  const [pendingTransfersOpen, setPendingTransfersOpen] = useState(false);
+
+  const {data: pendingTransfersCount = 0} = useQuery({
+    queryKey: ['pending-transfers-count'],
+    queryFn: () => fetchPendingTransferCount(),
+    refetchInterval: 45000,
+  });
   const [menuVisible, setMenuVisible] = useState(false);
   const storeProfile = useStore(s => s.profile);
   const profileQuery = useQuery({
@@ -211,6 +220,29 @@ export function Header({
                     ]}>
                     <Ionicons name="person-outline" size={13} color={Colors.primary} />
                   </View>
+                  {pendingTransfersCount > 0 && (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        paddingHorizontal: 4,
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderWidth: 1.5,
+                        borderColor: '#FFFFFF',
+                        zIndex: 3,
+                      }}>
+                      <Text style={{color: '#FFFFFF', fontSize: 9, fontWeight: '900'}}>
+                        {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                      </Text>
+                    </View>
+                  )}
                   {isPro && (
                     <View style={styles.proBadgeBubble} pointerEvents="none">
                       <Text style={styles.proBadgeText} numberOfLines={1}>
@@ -298,6 +330,29 @@ export function Header({
                     ellipsizeMode="tail">
                     {activeRole || 'Sesión activa'}
                   </Text>
+                  {pendingTransfersCount > 0 && (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        paddingHorizontal: 4,
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderWidth: 1.5,
+                        borderColor: '#FFFFFF',
+                        zIndex: 3,
+                      }}>
+                      <Text style={{color: '#FFFFFF', fontSize: 9, fontWeight: '900'}}>
+                        {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                      </Text>
+                    </View>
+                  )}
                   {isPro && (
                     <View style={{backgroundColor: '#FFEDD5', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6}}>
                       <Text style={{fontSize: 9, fontWeight: '800', color: Colors.primary}}>Plan Pro</Text>
@@ -323,7 +378,41 @@ export function Header({
 
             <View style={styles.menuDivider} />
 
-            {/* Opción 2: Cerrar sesión */}
+            {/* Opción 2: Abonos por confirmar */}
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuVisible(false);
+                setPendingTransfersOpen(true);
+              }}
+              activeOpacity={0.7}>
+              <View style={[styles.menuItemIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="card-outline" size={17} color="#D97706" />
+              </View>
+              <Text style={styles.menuItemText}>Abonos por confirmar</Text>
+              {pendingTransfersCount > 0 ? (
+                <View
+                  style={{
+                    minWidth: 20,
+                    height: 20,
+                    paddingHorizontal: 6,
+                    borderRadius: 10,
+                    backgroundColor: '#EF4444',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Text style={{color: '#FFFFFF', fontSize: 11, fontWeight: '800'}}>
+                    {pendingTransfersCount}
+                  </Text>
+                </View>
+              ) : (
+                <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            {/* Opción 3: Cerrar sesión */}
             <TouchableOpacity
               style={styles.menuItem}
               onPress={handleLogout}
@@ -338,6 +427,11 @@ export function Header({
           </View>
         </View>
       </Modal>
+
+      <PendingTransfersModal
+        visible={pendingTransfersOpen}
+        onClose={() => setPendingTransfersOpen(false)}
+      />
     </>
   );
 }
