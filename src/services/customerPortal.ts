@@ -35,6 +35,10 @@ export async function fetchCustomerPortal(filters: CustomerPortalFilters = {}) {
   const {data: {session}} = await supabase.auth.getSession();
   let currentUser = session?.user ?? null;
   if (!currentUser) {
+    const {data: {session: refreshed}} = await supabase.auth.refreshSession().catch(() => ({data: {session: null}} as any));
+    currentUser = refreshed?.user ?? null;
+  }
+  if (!currentUser) {
     const {data: {user: fetchedUser}} = await supabase.auth.getUser();
     currentUser = fetchedUser;
   }
@@ -60,13 +64,25 @@ export async function fetchCustomerPortal(filters: CustomerPortalFilters = {}) {
   if (!customer) throw new Error('Cliente no registrado o vinculado');
 
   // 2. Tiendas vinculadas (saldo acumulado por tienda)
-  const {data: stores, error: storesError} = await supabase
+  let {data: stores, error: storesError} = await supabase
     .from('customer_stores')
     .select(
       'customer_id, store_id, current_balance, credit_limit, active, stores(store_name, phone, address, payment_accounts)',
     )
     .eq('customer_id', customer.id)
     .eq('active', true);
+
+  if (storesError && String(storesError.message || '').includes('payment_accounts')) {
+    const fallbackRes = await supabase
+      .from('customer_stores')
+      .select(
+        'customer_id, store_id, current_balance, credit_limit, active, stores(store_name, phone, address)',
+      )
+      .eq('customer_id', customer.id)
+      .eq('active', true);
+    stores = fallbackRes.data as any;
+    storesError = fallbackRes.error;
+  }
   if (storesError) throw storesError;
 
   // 3. Consultas de créditos y abonos filtradas directamente en Supabase por mes y tienda

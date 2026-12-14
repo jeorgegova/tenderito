@@ -52,16 +52,25 @@ export async function submitCustomerTransferPayment(
       .toString(36)
       .slice(2, 8)}.${ext}`;
 
-    const formData = new FormData();
-    formData.append('file', {
-      uri: params.file.uri,
-      type: mimeType,
-      name: params.file.fileName || `comprobante.${ext}`,
-    } as any);
+    const resp = await fetch(params.file.uri);
+    const arrayBuffer: ArrayBuffer =
+      typeof resp.arrayBuffer === 'function'
+        ? await resp.arrayBuffer()
+        : await new Promise<ArrayBuffer>((resolve, reject) => {
+            resp
+              .blob()
+              .then(blob => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result as ArrayBuffer);
+                reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+                reader.readAsArrayBuffer(blob);
+              })
+              .catch(reject);
+          });
 
     const { error: uploadError } = await supabase.storage
       .from('payment-receipts')
-      .upload(receiptPath, formData, {
+      .upload(receiptPath, arrayBuffer, {
         contentType: mimeType,
         upsert: false,
       });

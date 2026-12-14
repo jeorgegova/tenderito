@@ -24,6 +24,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { SyncBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { PendingTransfersModal } from '../components/ui/PendingTransfersModal';
+import { ZoomableImageViewer } from '../components/ui/ZoomableImageViewer';
 import { fetchPendingTransferCount } from '../services/transferPayments';
 import { Card } from '../components/ui/Card';
 import { NotebookPaper } from '../components/ui/NotebookPaper';
@@ -413,8 +414,8 @@ export function CustomerDetailScreen({ route, navigation }: any) {
       title: p.notes
         ? `Abono: ${p.notes}`
         : p.payment_method === 'transfer'
-        ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
-        : 'Abono recibido',
+          ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
+          : 'Abono recibido',
       amount: Number(p.amount || 0),
       date: p.payment_date,
       dueDate: null,
@@ -1598,8 +1599,8 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                               {isCredit
                                 ? 'Compra fiada (+)'
                                 : item.payment_method === 'transfer'
-                                ? 'Abono transferencia (-)'
-                                : 'Abono recibido (-)'}
+                                  ? 'Abono transferencia (-)'
+                                  : 'Abono recibido (-)'}
                             </Text>
                           </View>
                         )}
@@ -2044,14 +2045,14 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                               selectedDetailMovement.status === 'pending_confirmation'
                                 ? '#B45309'
                                 : selectedDetailMovement.status === 'rejected'
-                                ? '#B91C1C'
-                                : '#15803D',
+                                  ? '#B91C1C'
+                                  : '#15803D',
                           }}>
                           {selectedDetailMovement.status === 'pending_confirmation'
                             ? 'Por confirmar'
                             : selectedDetailMovement.status === 'rejected'
-                            ? 'Rechazado'
-                            : 'Confirmado'}
+                              ? 'Rechazado'
+                              : 'Confirmado'}
                         </Text>
                       </Text>
                     )}
@@ -2070,7 +2071,7 @@ export function CustomerDetailScreen({ route, navigation }: any) {
                 )}
 
                 {selectedDetailMovement.payment_method === 'transfer' &&
-                selectedDetailMovement.receipt_url ? (
+                  selectedDetailMovement.receipt_url ? (
                   <TouchableOpacity
                     onPress={() => setPreviewReceiptUrl(selectedDetailMovement.receipt_url)}
                     style={{
@@ -2108,43 +2109,18 @@ export function CustomerDetailScreen({ route, navigation }: any) {
         onClose={() => setPendingTransfersOpen(false)}
       />
 
-      {/* Visor de comprobante en pantalla completa */}
+      {/* Visor de comprobante en pantalla completa con zoom */}
       <Modal
         visible={Boolean(previewReceiptUrl)}
         transparent
         animationType="fade"
         onRequestClose={() => setPreviewReceiptUrl(null)}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.9)',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <TouchableOpacity
-            onPress={() => setPreviewReceiptUrl(null)}
-            style={{
-              position: 'absolute',
-              top: 44,
-              right: 20,
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: 'rgba(255,255,255,0.2)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 10,
-            }}>
-            <Ionicons name="close" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          {previewReceiptUrl ? (
-            <Image
-              source={{ uri: previewReceiptUrl }}
-              resizeMode="contain"
-              style={{ width: '94%', height: '82%', borderRadius: 12 }}
-            />
-          ) : null}
-        </View>
+        {previewReceiptUrl ? (
+          <ZoomableImageViewer
+            uri={previewReceiptUrl}
+            onClose={() => setPreviewReceiptUrl(null)}
+          />
+        ) : null}
       </Modal>
 
       <FooterMenu active="Clientes" />

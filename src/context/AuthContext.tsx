@@ -3,13 +3,16 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { performLogout } from '../lib/session';
 import { handleUserSessionSwitch } from '../services/accountSync';
+import { showAlert } from '../components/ui/AlertModal';
 import {
   saveOfflineSession,
   markExplicitLogout,
@@ -39,6 +42,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [userType, setUserType] = useState<UserType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const sessionExpiredNotifiedRef = useRef(false);
+
+  const notifySessionExpired = useCallback(async () => {
+    await markExplicitLogout();
+    setSession(null);
+    setUser(null);
+    setUserType(null);
+    if (!sessionExpiredNotifiedRef.current) {
+      sessionExpiredNotifiedRef.current = true;
+      showAlert({
+        title: 'Sesión expirada',
+        message: 'Tu sesión expiró o se inició en otro dispositivo. Por favor inicia sesión nuevamente.',
+        type: 'warning',
+      });
+    }
+  }, []);
 
   const applySession = useCallback(async (nextSession: Session | null) => {
     if (nextSession?.user) {
@@ -135,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 user: verifiedUser,
               });
             }
-          }).catch(() => {});
+          }).catch(() => { });
           return;
         }
 
@@ -154,9 +173,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           supabase.auth.refreshSession().then(async ({ data: refreshed, error: refErr }) => {
             if (!mounted) return;
             if (!refErr && refreshed?.session) {
+              sessionExpiredNotifiedRef.current = false;
               await applySession(refreshed.session);
+            } else if (refErr) {
+              const net = await NetInfo.fetch().catch(() => null);
+              const isOnline = Boolean(net?.isConnected && net?.isInternetReachable !== false);
+              const msg = (refErr.message || '').toLowerCase();
+              if (
+                isOnline &&
+                (msg.includes('refresh') ||
+                  msg.includes('token') ||
+                  msg.includes('session') ||
+                  (refErr as any)?.status === 400 ||
+                  (refErr as any)?.status === 401)
+              ) {
+                console.warn('[AuthContext] Token expirado al iniciar con red:', refErr.message);
+                await notifySessionExpired();
+              }
             }
-          }).catch(() => {});
+          }).catch(() => { });
           return;
         }
 
@@ -186,6 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
 
       if (currentSession?.user) {
+        sessionExpiredNotifiedRef.current = false;
         await applySession(currentSession);
         setIsLoading(false);
       } else if (event === 'SIGNED_OUT') {
@@ -197,8 +233,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUserType(null);
           setIsLoading(false);
         } else {
-          console.log('[AuthContext] Evento SIGNED_OUT descartado por no ser explícito. Conservando sesión local.');
           const offline = await getPersistedOfflineSession();
+          const net = await NetInfo.fetch().catch(() => null);
+          const isOnline = Boolean(net?.isConnected && net?.isInternetReachable !== false);
+
+          if (isOnline) {
+            if (offline?.accessToken && offline?.refreshToken) {
+              try {
+                const { data: recovered, error: recErr } = await supabase.auth.setSession({
+                  access_token: offline.accessToken,
+                  refresh_token: offline.refreshToken,
+                });
+                if (!recErr && recovered?.session?.user) {
+                  sessionExpiredNotifiedRef.current = false;
+                  await applySession(recovered.session);
+                  setIsLoading(false);
+                  return;
+                }
+              } catch (_e) { }
+            }
+            console.warn('[AuthContext] Sesión expirada o revocada en el servidor estando en línea.');
+            await notifySessionExpired();
+            setIsLoading(false);
+            return;
+          }
+
+          console.log('[AuthContext] Sin red: conservando sesión local offline.');
           if (offline) {
             const synthetic = buildSyntheticSession(offline);
             await applySession(synthetic);

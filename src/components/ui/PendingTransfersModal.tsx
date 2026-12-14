@@ -14,6 +14,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Colors, formatCOP } from '../../theme';
 import { showAlert } from './AlertModal';
+import { ZoomableImageViewer } from './ZoomableImageViewer';
 import {
   fetchStoreTransferPayments,
   reviewTransferPayment,
@@ -279,13 +280,9 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
         </View>
       </View>
 
-      {/* Modal motivo de rechazo */}
-      <Modal
-        visible={Boolean(rejectingItem)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setRejectingItem(null)}>
-        <View style={styles.centerOverlay}>
+      {/* Overlay motivo de rechazo */}
+      {Boolean(rejectingItem) && (
+        <View style={[styles.centerOverlay, StyleSheet.absoluteFillObject, { zIndex: 50 }]}>
           <View style={styles.rejectCard}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: Colors.text }}>
               Rechazar abono
@@ -312,29 +309,17 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
             </View>
           </View>
         </View>
-      </Modal>
+      )}
 
-      {/* Visor de comprobante en pantalla completa */}
-      <Modal
-        visible={Boolean(previewReceiptUrl)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewReceiptUrl(null)}>
-        <View style={styles.fullImgOverlay}>
-          <TouchableOpacity
-            onPress={() => setPreviewReceiptUrl(null)}
-            style={styles.fullImgClose}>
-            <Ionicons name="close" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          {previewReceiptUrl ? (
-            <Image
-              source={{ uri: previewReceiptUrl }}
-              resizeMode="contain"
-              style={{ width: '94%', height: '82%', borderRadius: 12 }}
-            />
-          ) : null}
+      {/* Visor de comprobante en pantalla completa con zoom */}
+      {Boolean(previewReceiptUrl) && previewReceiptUrl ? (
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: 60 }]}>
+          <ZoomableImageViewer
+            uri={previewReceiptUrl}
+            onClose={() => setPreviewReceiptUrl(null)}
+          />
         </View>
-      </Modal>
+      ) : null}
     </Modal>
   );
 }

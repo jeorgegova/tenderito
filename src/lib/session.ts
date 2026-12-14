@@ -71,7 +71,7 @@ export async function performLogout(clearLocalData = false): Promise<void> {
       await setLastAuthUserId(null);
     }
 
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     queryClient.clear();
     useStore.getState().setProfile(null);
     useStore.getState().setCustomerSearch('');

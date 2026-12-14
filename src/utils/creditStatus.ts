@@ -57,7 +57,12 @@ export function computeCreditPaymentStatuses(
 
   // Filtrar movimientos válidos (no cancelados)
   const validCredits = credits.filter(c => c.status !== 'cancelled');
-  const validPayments = (payments || []).filter(p => p.status !== 'cancelled');
+  const validPayments = (payments || []).filter(
+    p =>
+      p.status !== 'cancelled' &&
+      p.status !== 'pending_confirmation' &&
+      p.status !== 'rejected',
+  );
 
   // Mapear abonos específicos por id / local_id / server_id de crédito
   const specificPaidByCredit: Record<string, number> = {};

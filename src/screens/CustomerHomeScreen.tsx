@@ -30,6 +30,7 @@ import { Card } from '../components/ui/Card';
 import { NotebookPaper } from '../components/ui/NotebookPaper';
 import { Button } from '../components/ui/Button';
 import { CustomerTransferModal } from '../components/ui/CustomerTransferModal';
+import { ZoomableImageViewer } from '../components/ui/ZoomableImageViewer';
 import { remindPendingTransferPayment } from '../services/transferPayments';
 import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
@@ -2260,43 +2261,18 @@ export function CustomerHomeScreen() {
         />
       ) : null}
 
-      {/* Visor de comprobante en pantalla completa */}
+      {/* Visor de comprobante en pantalla completa con zoom */}
       <Modal
         visible={Boolean(previewReceiptUrl)}
         transparent
         animationType="fade"
         onRequestClose={() => setPreviewReceiptUrl(null)}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.9)',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <TouchableOpacity
-            onPress={() => setPreviewReceiptUrl(null)}
-            style={{
-              position: 'absolute',
-              top: 44,
-              right: 20,
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: 'rgba(255,255,255,0.2)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 10,
-            }}>
-            <Ionicons name="close" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          {previewReceiptUrl ? (
-            <Image
-              source={{ uri: previewReceiptUrl }}
-              resizeMode="contain"
-              style={{ width: '94%', height: '82%', borderRadius: 12 }}
-            />
-          ) : null}
-        </View>
+        {previewReceiptUrl ? (
+          <ZoomableImageViewer
+            uri={previewReceiptUrl}
+            onClose={() => setPreviewReceiptUrl(null)}
+          />
+        ) : null}
       </Modal>
       {/* Visor de estados para el cliente */}
       {selectedStoreForStatus ? (
