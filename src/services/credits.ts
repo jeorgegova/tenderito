@@ -341,7 +341,33 @@ export async function voidMovement(params: {
 
     if (amount > currentBal) {
       throw new Error(
-        `No es posible anular este fiado ($${amount}) porque supera la deuda actual del cliente ($${currentBal}). Anula primero los abonos correspondientes para no generar saldo a favor.`,
+        `No es posible anular este fiado ($${amount.toLocaleString('es-CO')}) porque supera la deuda actual del cliente ($${currentBal.toLocaleString('es-CO')}). Anula primero los abonos correspondientes para no generar saldo a favor.`,
+      );
+    }
+
+    // 1b. Validar que no queden abonos pendientes por confirmar por encima del saldo restante
+    let pendingTransferRows: any[] = [];
+    try {
+      pendingTransferRows = await getData(
+        db,
+        `SELECT amount FROM payments
+         WHERE (customer_id = ? OR customer_id IN (SELECT local_id FROM customers WHERE server_id = ?) OR customer_id = ?)
+           AND status = 'pending_confirmation'
+           ${activeStoreId ? 'AND (store_id = ? OR store_id IS NULL OR store_id = "")' : ''};`,
+        activeStoreId
+          ? [customerId, targetCustomerServerId, targetCustomerServerId, activeStoreId]
+          : [customerId, targetCustomerServerId, targetCustomerServerId],
+      );
+    } catch (_e) {}
+
+    const pendingTransferTotal = pendingTransferRows.reduce(
+      (sum, r) => sum + Number(r.amount || 0),
+      0,
+    );
+    const remainingAfterVoid = Math.max(0, currentBal - amount);
+    if (pendingTransferTotal > 0 && remainingAfterVoid < pendingTransferTotal) {
+      throw new Error(
+        `No es posible anular este fiado porque el cliente tiene abonos pendientes por confirmar ($${pendingTransferTotal.toLocaleString('es-CO')}) y su saldo restante ($${remainingAfterVoid.toLocaleString('es-CO')}) quedaría por debajo de ese monto. Confirma o rechaza primero los abonos pendientes.`,
       );
     }
 

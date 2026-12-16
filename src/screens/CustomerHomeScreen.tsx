@@ -605,16 +605,13 @@ export function CustomerHomeScreen() {
   // Mapa de estados reales de pago ('paid' | 'partially_paid' | null) para las compras fiadas de la tienda
   // Lee directamente la columna `status` mantenida por el trigger en PostgreSQL
   const creditStatusMap = useMemo(() => {
-    const map: Record<string, 'paid' | 'partially_paid' | null> = {};
-    if (!selectedStoreId) return map;
-    for (const c of data?.credits ?? []) {
-      if (c.store_id !== selectedStoreId) continue;
-      if (c.status === 'paid') map[c.id] = 'paid';
-      else if (c.status === 'partially_paid') map[c.id] = 'partially_paid';
-      else map[c.id] = null;
-    }
-    return map;
-  }, [data?.credits, selectedStoreId]);
+    if (!selectedStoreId) return {};
+    const storeCredits = (data?.credits ?? []).filter((c: any) => c.store_id === selectedStoreId);
+    const storePayments = (data?.payments ?? []).filter((p: any) => p.store_id === selectedStoreId);
+    const storeObj = (data?.stores ?? []).find((s: any) => s.store_id === selectedStoreId);
+    const bal = storeObj ? Number(storeObj.current_balance || 0) : undefined;
+    return computeCreditPaymentStatuses(storeCredits, storePayments, bal);
+  }, [data?.credits, data?.payments, data?.stores, selectedStoreId]);
 
   // Lista de meses disponibles para selección (últimos meses hacia atrás desde hoy o creación)
   const availableMonths = useMemo(() => {

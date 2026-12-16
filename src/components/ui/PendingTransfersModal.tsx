@@ -17,6 +17,7 @@ import { showAlert } from './AlertModal';
 import { ZoomableImageViewer } from './ZoomableImageViewer';
 import {
   fetchStoreTransferPayments,
+  fetchPendingTransferCount,
   reviewTransferPayment,
 } from '../../services/transferPayments';
 import { getActiveStoreId } from '../../services/storeContext';
@@ -39,38 +40,73 @@ function formatRelativeTime(iso?: string | null): string {
   return `Hace ${days} ${days === 1 ? 'día' : 'días'}`;
 }
 
+const PAGE_SIZE = 25;
+
 export function PendingTransfersModal({ visible, onClose }: PendingTransfersModalProps) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'pending_confirmation' | 'completed' | 'rejected'>(
     'pending_confirmation',
   );
   const [items, setItems] = useState<TransferPaymentItem[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectingItem, setRejectingItem] = useState<TransferPaymentItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
-  const loadItems = async () => {
-    setLoading(true);
+  const loadItems = async (offset = 0, append = false) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+
     const storeId = await getActiveStoreId();
-    const list = await fetchStoreTransferPayments(storeId, null);
-    setItems(list);
-    setLoading(false);
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateFilter.trim())
+      ? dateFilter.trim()
+      : undefined;
+
+    const [list, count] = await Promise.all([
+      fetchStoreTransferPayments(storeId, tab, {
+        search,
+        date: validDate,
+        limit: PAGE_SIZE,
+        offset,
+      }),
+      offset === 0 ? fetchPendingTransferCount(storeId) : Promise.resolve(pendingCount),
+    ]);
+
+    if (offset === 0) setPendingCount(count);
+    setHasMore(list.length === PAGE_SIZE);
+    setItems(prev => (append ? [...prev, ...list] : list));
+
+    if (append) setLoadingMore(false);
+    else setLoading(false);
   };
 
   useEffect(() => {
     if (visible) {
       setTab('pending_confirmation');
+      setSearch('');
+      setDateFilter('');
       setRejectingItem(null);
       setRejectionReason('');
       setPreviewReceiptUrl(null);
-      loadItems();
     }
   }, [visible]);
 
-  const filtered = items.filter(i => i.status === tab);
-  const pendingCount = items.filter(i => i.status === 'pending_confirmation').length;
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => {
+      loadItems(0, false);
+    }, 220);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, tab, search, dateFilter]);
+
+  const filtered = items;
 
   const handleConfirm = async (item: TransferPaymentItem) => {
     setProcessingId(item.id);
@@ -185,7 +221,76 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
             })}
           </View>
 
-          <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={styles.listBody}>
+          {/* Filtros: búsqueda por usuario y fecha */}
+          <View
+            style={{
+              flexDirection: 'row',
+              gap: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: Colors.border,
+              backgroundColor: '#FFFFFF',
+            }}>
+            <View
+              style={{
+                flex: 1.3,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: Colors.border,
+                backgroundColor: '#F8FAFC',
+              }}>
+              <Ionicons name="search-outline" size={15} color={Colors.textMuted} />
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Buscar cliente..."
+                placeholderTextColor={Colors.textMuted}
+                style={{ flex: 1, fontSize: 12.5, color: Colors.text, padding: 0 }}
+              />
+              {search ? (
+                <TouchableOpacity onPress={() => setSearch('')}>
+                  <Ionicons name="close" size={15} color={Colors.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            <View
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 9,
+                paddingVertical: 7,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: Colors.border,
+                backgroundColor: '#F8FAFC',
+              }}>
+              <Ionicons name="calendar-outline" size={14} color={Colors.textMuted} />
+              <TextInput
+                value={dateFilter}
+                onChangeText={setDateFilter}
+                placeholder="AAAA-MM-DD"
+                placeholderTextColor={Colors.textMuted}
+                maxLength={10}
+                style={{ flex: 1, fontSize: 12, color: Colors.text, padding: 0 }}
+              />
+              {dateFilter ? (
+                <TouchableOpacity onPress={() => setDateFilter('')}>
+                  <Ionicons name="close" size={14} color={Colors.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+
+          <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={styles.listBody}>
             {loading ? (
               <View style={{ padding: 32, alignItems: 'center' }}>
                 <ActivityIndicator color={Colors.primary} />
@@ -276,6 +381,24 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
                 );
               })
             )}
+
+            {!loading && hasMore ? (
+              <TouchableOpacity
+                disabled={loadingMore}
+                onPress={() => loadItems(items.length, true)}
+                style={{
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: Colors.border,
+                  backgroundColor: '#F8FAFC',
+                  alignItems: 'center',
+                }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.primary }}>
+                  {loadingMore ? 'Cargando más…' : 'Cargar más abonos'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </ScrollView>
         </View>
       </View>

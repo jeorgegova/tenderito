@@ -59,6 +59,7 @@ export function StatsScreen({navigation}: any) {
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [listSearch, setListSearch] = useState('');
   const scrollRef = useRef<ScrollView>(null);
 
   // Al tocar el menú Estadísticas estando ya activo, desplaza suavemente al tope
@@ -142,11 +143,19 @@ export function StatsScreen({navigation}: any) {
   // Filtrado de filas de clientes según el chip activo (Sección 3)
   const filteredRows = useMemo(() => {
     const list = stats?.rows ?? [];
-    if (quickFilter === 'debt') return list.filter(r => r.current_balance > 0);
-    if (quickFilter === 'no_abonos') return list.filter(r => r.current_balance > 0 && r.days_since_last_payment === null);
-    if (quickFilter === 'uptodate') return list.filter(r => r.current_balance <= 0);
-    return list;
-  }, [stats?.rows, quickFilter]);
+    let byStatus = list;
+    if (quickFilter === 'debt') byStatus = list.filter(r => r.current_balance > 0);
+    else if (quickFilter === 'no_abonos') byStatus = list.filter(r => r.current_balance > 0 && r.days_since_last_payment === null);
+    else if (quickFilter === 'uptodate') byStatus = list.filter(r => r.current_balance <= 0);
+
+    const term = listSearch.trim().toLowerCase();
+    if (!term) return byStatus;
+    return byStatus.filter(
+      r =>
+        (r.name || '').toLowerCase().includes(term) ||
+        (r.alias || '').toLowerCase().includes(term),
+    );
+  }, [stats?.rows, quickFilter, listSearch]);
 
   // Contadores para chips
   const countAll = stats?.rows.length ?? 0;
@@ -552,6 +561,39 @@ export function StatsScreen({navigation}: any) {
                   <Text style={s.customerListCount}>
                     {filteredRows.length} cliente{filteredRows.length === 1 ? '' : 's'}
                   </Text>
+                </View>
+
+                {/* Buscador de clientes en Estadísticas */}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: Colors.border,
+                    backgroundColor: '#FFFFFF',
+                  }}>
+                  <Ionicons name="search-outline" size={16} color={Colors.textMuted} />
+                  <TextInput
+                    value={listSearch}
+                    onChangeText={setListSearch}
+                    placeholder="Buscar cliente por nombre o alias..."
+                    placeholderTextColor={Colors.textMuted}
+                    style={{
+                      flex: 1,
+                      fontSize: 13.5,
+                      color: Colors.text,
+                      padding: 0,
+                    }}
+                  />
+                  {listSearch ? (
+                    <TouchableOpacity onPress={() => setListSearch('')}>
+                      <Ionicons name="close-circle" size={17} color={Colors.textMuted} />
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
 
                 <MagnetFilterBar

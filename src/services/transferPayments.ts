@@ -167,6 +167,12 @@ export async function remindPendingTransferPayment(params: {
 export async function fetchStoreTransferPayments(
   storeId?: string | null,
   statusFilter?: string | null,
+  options?: {
+    search?: string;
+    date?: string; // YYYY-MM-DD
+    limit?: number;
+    offset?: number;
+  },
 ): Promise<TransferPaymentItem[]> {
   const resolvedStoreId = storeId || (await getActiveStoreId());
   if (!resolvedStoreId) return [];
@@ -174,6 +180,10 @@ export async function fetchStoreTransferPayments(
   const { data, error } = await supabase.rpc('get_store_transfer_payments', {
     p_store_id: resolvedStoreId,
     p_status: statusFilter ?? null,
+    p_search: options?.search?.trim() || null,
+    p_date: options?.date || null,
+    p_limit: options?.limit ?? 25,
+    p_offset: options?.offset ?? 0,
   });
 
   if (error) {
