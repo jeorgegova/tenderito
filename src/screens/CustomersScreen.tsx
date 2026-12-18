@@ -9,6 +9,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
@@ -116,14 +117,32 @@ export function CustomersScreen({ navigation }: any) {
           styles.searchWrap,
           isTablet && { maxWidth: 720, width: '100%', alignSelf: 'center' },
         ]}>
-        <Input
-          placeholder="Buscar nombre o teléfono"
-          value={search}
-          onChangeText={setSearch}
-          leadingIcon="search"
-          returnKeyType="search"
-          pill
-        />
+        <View style={{ position: 'relative', justifyContent: 'center' }}>
+          <Input
+            placeholder="Buscar nombre o teléfono"
+            value={search}
+            onChangeText={setSearch}
+            leadingIcon="search"
+            returnKeyType="search"
+            pill
+            style={search ? { paddingRight: 38 } : undefined}
+          />
+          {search ? (
+            <TouchableOpacity
+              onPress={() => setSearch('')}
+              accessibilityLabel="Limpiar búsqueda"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{
+                position: 'absolute',
+                right: 12,
+                top: '50%',
+                marginTop: -11,
+                padding: 2,
+              }}>
+              <Ionicons name="close-circle" size={19} color={Colors.textMuted} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
       <View
         style={[
@@ -172,11 +191,21 @@ export function CustomersScreen({ navigation }: any) {
                 color={Colors.textMuted}
               />
               <Text style={styles.emptyTitle}>
-                {search ? 'Sin coincidencias' : 'Sin clientes registrados'}
+                {search
+                  ? 'Sin coincidencias'
+                  : balanceFilter === 'owing'
+                  ? 'Sin clientes con deuda'
+                  : balanceFilter === 'clear'
+                  ? 'Sin clientes al día'
+                  : 'Sin clientes registrados'}
               </Text>
               <Text style={styles.emptySub}>
                 {search
                   ? 'No encontramos clientes con esa búsqueda. Revisa el nombre o escribe la cédula.'
+                  : balanceFilter === 'owing'
+                  ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
+                  : balanceFilter === 'clear'
+                  ? 'Todos tus clientes tienen saldo pendiente en este momento.'
                   : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
               </Text>
             </Card>

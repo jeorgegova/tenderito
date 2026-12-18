@@ -6,6 +6,8 @@ import {
   insertOrReplaceSubscriptionPlan,
 } from '../database/tables/plans';
 import {supabase} from '../lib/supabase';
+import {getActiveStoreId} from './storeContext';
+import {useStore} from '../store/useStore';
 import type {Profile, SubscriptionPlanItem} from '../types';
 import {showAlert} from '../components/ui/AlertModal';
 import {formatDateDisplay, getBogotaTodayYMD, toBogotaDate, BOGOTA_TZ} from '../utils/format';
@@ -393,5 +395,56 @@ export async function downgradeToFreePlan(): Promise<{
     return {success: true};
   } catch (err: any) {
     return {success: false, error: err?.message ?? 'Error inesperado'};
+  }
+}
+
+/**
+ * Programa el cambio al plan Free para cuando venza la suscripción Pro actual,
+ * manteniendo todos los beneficios Pro activos hasta `subscription_end_date`.
+ */
+export async function scheduleDowngradeToFreePlan(): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    const {
+      data: {user},
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return {success: false, error: 'No autenticado'};
+    }
+
+    const activeStoreId = await getActiveStoreId();
+    if (activeStoreId) {
+      await supabase
+        .from('stores')
+        .update({subscription_status: 'cancel_at_period_end'})
+        .eq('id', activeStoreId);
+    } else {
+      await supabase
+        .from('stores')
+        .update({subscription_status: 'cancel_at_period_end'})
+        .eq('owner_id', user.id);
+    }
+
+    await supabase
+      .from('profiles')
+      .update({subscription_status: 'cancel_at_period_end'})
+      .eq('id', user.id);
+
+    const current = useStore.getState().profile;
+    if (current) {
+      useStore.getState().setProfile({
+        ...current,
+        subscription_status: 'cancel_at_period_end',
+      });
+    }
+
+    return {success: true};
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message ?? 'No se pudo programar el cambio a Free',
+    };
   }
 }
