@@ -211,7 +211,7 @@ export function MagnetTabBar({state, navigation, active, onPressItem, onTabPress
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.78}>
-                {route.name}
+                {route.name === 'Estadísticas' ? 'Finanzas' : route.name}
               </Text>
             </Pressable>
           );

@@ -9,6 +9,7 @@ import {queryClient} from './queryClient';
 import {clearStoreContext, setLastAuthUserId} from '../services/storeContext';
 import {countPendingLocalItems, syncAll} from '../services/sync';
 import {markExplicitLogout} from '../services/sessionPersistence';
+import {clearWidgetCustomers} from '../services/quickCreditWidget';
 
 /** Mensaje de confirmación para el acceso de clientes (portal). */
 export const CUSTOMER_LOGOUT_MESSAGE =
@@ -72,6 +73,7 @@ export async function performLogout(clearLocalData = false): Promise<void> {
     }
 
     await supabase.auth.signOut({ scope: 'local' });
+    clearWidgetCustomers();
     queryClient.clear();
     useStore.getState().setProfile(null);
     useStore.getState().setCustomerSearch('');

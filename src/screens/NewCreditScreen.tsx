@@ -44,14 +44,19 @@ export function NewCreditScreen({route, navigation}: any) {
   const {isSmall, isTablet, tabletContainerStyle} = useResponsive();
   const initialId = route.params?.customerId as string | undefined;
   const initialCustomer = route.params?.customer as Customer | undefined;
+  const initialAmountParam = route.params?.amount as string | number | undefined;
+  const initialConceptParam = route.params?.concept as string | undefined;
   const [customer_id, setCustomerId] = useState(
     initialId ?? initialCustomer?.id ?? initialCustomer?.server_id ?? initialCustomer?.local_id ?? '',
   );
   const [createdCustomerFallback, setCreatedCustomerFallback] = useState<Customer | null>(
     initialCustomer || null,
   );
-  const [concept, setConcept] = useState('');
-  const [amount, setAmount] = useState('');
+  const [concept, setConcept] = useState(initialConceptParam ?? '');
+  const [amount, setAmount] = useState(() => {
+    const parsed = parseMoney(String(initialAmountParam ?? ''));
+    return parsed > 0 ? FormatMoney(String(parsed)) : '';
+  });
   const [dueDate, setDueDate] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
@@ -72,7 +77,16 @@ export function NewCreditScreen({route, navigation}: any) {
         setCustomerId(cid);
       }
     }
-  }, [initialId, route.params?.customer]);
+    if (route.params?.amount !== undefined && route.params?.amount !== '') {
+      const parsed = parseMoney(String(route.params.amount));
+      if (parsed > 0) {
+        setAmount(FormatMoney(String(parsed)));
+      }
+    }
+    if (typeof route.params?.concept === 'string' && route.params.concept.trim()) {
+      setConcept(route.params.concept.trim());
+    }
+  }, [initialId, route.params?.customer, route.params?.amount, route.params?.concept]);
 
   const {data: customers} = useQuery({
     queryKey: ['customers-all'],

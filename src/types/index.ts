@@ -200,3 +200,31 @@ export interface NewCustomerInput {
   alias?: string | null;
   notes?: string | null;
 }
+
+export interface ExpenseCategory {
+  id: string;
+  store_id: string;
+  name: string;
+  default_amount: number | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export type CashflowEntryType = 'income' | 'expense';
+
+export interface CashflowEntry {
+  id: string;
+  store_id: string;
+  created_by: string;
+  entry_type: CashflowEntryType;
+  category_id: string | null;
+  category_name: string | null;
+  cash_amount: number;
+  transfer_amount: number;
+  amount: number;
+  entry_date: string; // YYYY-MM-DD
+  notes: string | null;
+  created_at: string;
+  updated_at?: string;
+}

@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   BackHandler,
+  Dimensions,
   Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +26,15 @@ import { supabase } from '../lib/supabase';
 import { customerAuthEmail } from '../lib/customerAuth';
 import { Colors } from '../theme';
 import { getSupportWhatsApp } from '../services/plans';
+import {
+  markExplicitLogout,
+  resolveUserType,
+} from '../services/sessionPersistence';
+import {
+  isStoreInactive,
+  resetInactiveStoreNotification,
+  showInactiveStoreAlert,
+} from '../services/storeStatus';
 import { Linking } from 'react-native';
 import { useResponsive } from '../hooks/useResponsive';
 import { getAppVersion } from '../services/deviceService';
@@ -30,23 +43,60 @@ export function LoginScreen({ route, navigation }: any) {
   const { isSmall, isCompact, isTablet } = useResponsive();
   const initialRole = route?.params?.role || 'customer';
   const initialDocument = route?.params?.document || '';
-  const [email, setEmail] = useState('');
+  const initialEmail = route?.params?.email || '';
+  const [email, setEmail] = useState(initialEmail);
   const [document, setDocument] = useState(initialDocument);
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'store' | 'customer'>(initialRole);
   const [loading, setLoading] = useState(false);
-  const passwordInputRef = useRef<TextInput>(null);
+  const [pagerWidth, setPagerWidth] = useState(() =>
+    Math.max(304, Dimensions.get('window').width - 24),
+  );
+  const customerPasswordRef = useRef<TextInput>(null);
+  const storePasswordRef = useRef<TextInput>(null);
+  const pagerRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
   const appVersion = getAppVersion();
 
   useEffect(() => {
     if (route?.params?.role) {
-      setRole(route.params.role);
+      const nextRole = route.params.role as 'store' | 'customer';
+      setRole(nextRole);
+      pagerRef.current?.scrollTo({
+        x: nextRole === 'customer' ? 0 : pagerWidth,
+        animated: false,
+      });
     }
     if (route?.params?.document !== undefined) {
       setDocument(route.params.document);
     }
-  }, [route?.params?.role, route?.params?.document]);
+    if (route?.params?.email !== undefined) {
+      setEmail(route.params.email);
+    }
+  }, [route?.params?.role, route?.params?.document, route?.params?.email, pagerWidth]);
+
+  useEffect(() => {
+    if (role === 'store' && pagerWidth > 0) {
+      pagerRef.current?.scrollTo({ x: pagerWidth, animated: false });
+    }
+  }, [pagerWidth]);
+
+  const handleRoleChange = (nextRole: 'store' | 'customer') => {
+    setRole(nextRole);
+    pagerRef.current?.scrollTo({
+      x: nextRole === 'customer' ? 0 : pagerWidth,
+      animated: true,
+    });
+  };
+
+  const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (pagerWidth <= 0) return;
+    const index = Math.round(e.nativeEvent.contentOffset.x / pagerWidth);
+    const nextRole: 'customer' | 'store' = index === 1 ? 'store' : 'customer';
+    if (nextRole !== role) {
+      setRole(nextRole);
+    }
+  };
 
   // En el login, presionar atrás no debe hacer nada para mantener la app abierta
   useFocusEffect(
@@ -63,10 +113,10 @@ export function LoginScreen({ route, navigation }: any) {
     }, []),
   );
 
-  async function onLogin() {
+  async function onLogin(targetRole: 'store' | 'customer' = role) {
     if (
-      (!email && role === 'store') ||
-      (!document && role === 'customer') ||
+      (!email && targetRole === 'store') ||
+      (!document && targetRole === 'customer') ||
       !password
     ) {
       return showAlert({
@@ -76,19 +126,129 @@ export function LoginScreen({ route, navigation }: any) {
       });
     }
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: role === 'store' ? email.trim() : customerAuthEmail(document),
+    resetInactiveStoreNotification();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: targetRole === 'store' ? email.trim() : customerAuthEmail(document),
       password,
     });
-    setLoading(false);
     if (error) {
+      setLoading(false);
       return showAlert({
         title: 'No pudimos entrar',
         message: 'Verifica tu correo y contraseña.',
         type: 'destructive',
       });
     }
+
+    if (targetRole === 'store' && data?.user && resolveUserType(data.user) === 'store') {
+      const inactive = await isStoreInactive(data.user.id);
+      if (inactive) {
+        await markExplicitLogout();
+        await supabase.auth.signOut().catch(() => {});
+        setLoading(false);
+        showInactiveStoreAlert();
+        return;
+      }
+    }
+
+    setLoading(false);
   }
+
+  const renderRoleCard = (cardRole: 'customer' | 'store') => {
+    const isStore = cardRole === 'store';
+    const passRef = isStore ? storePasswordRef : customerPasswordRef;
+
+    return (
+      <Card style={[styles.form, isSmall && styles.formSmall]}>
+        <View style={styles.formHeader}>
+          <Text style={[styles.formTitle, isSmall && styles.formTitleSmall]}>
+            {isStore ? 'Acceso para tenderos' : 'Acceso para clientes'}
+          </Text>
+          <Text style={[styles.formSubtitle, isSmall && styles.formSubtitleSmall]}>
+            {isStore
+              ? 'Administra tu tienda, tus clientes y tus cuentas por cobrar.'
+              : 'Consulta tus fiados y movimientos de tu cuenta en tu tienda.'}
+          </Text>
+        </View>
+        {isStore ? (
+          <Input
+            label="Correo electrónico"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            placeholder="tutienda@mail.com"
+            returnKeyType="next"
+            onSubmitEditing={() => passRef.current?.focus()}
+            blurOnSubmit={false}
+          />
+        ) : (
+          <Input
+            label="Número de identificación"
+            value={document}
+            onChangeText={setDocument}
+            keyboardType="number-pad"
+            placeholder="Tu cédula"
+            returnKeyType="next"
+            onSubmitEditing={() => passRef.current?.focus()}
+            blurOnSubmit={false}
+          />
+        )}
+        <Input
+          ref={passRef}
+          label="Contraseña"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder="••••••••"
+          returnKeyType="done"
+          onSubmitEditing={() => onLogin(cardRole)}
+        />
+        <Pressable
+          onPress={() =>
+            navigation.navigate('ForgotPassword', {
+              role: cardRole,
+              document: !isStore ? document : undefined,
+              email: isStore ? email : undefined,
+            })
+          }
+          style={styles.forgotBtn}>
+          <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
+        </Pressable>
+        <Button
+          title={
+            loading
+              ? 'Entrando…'
+              : isStore
+                ? 'Entrar a mi tienda'
+                : 'Ver mis fiados'
+          }
+          onPress={() => onLogin(cardRole)}
+          disabled={loading}
+        />
+
+        {/* ── Registro dentro del mismo recuadro ── */}
+        <View style={styles.registerWrap}>
+          <View style={styles.divider} />
+          <Text style={styles.dividerText}>¿Primera vez?</Text>
+          <View style={styles.divider} />
+        </View>
+        <Button
+          title={
+            isStore
+              ? 'Crear mi tienda gratis'
+              : 'Activar mi cuenta de cliente'
+          }
+          variant="secondary"
+          onPress={() =>
+            navigation.navigate(
+              isStore ? 'Register' : 'CustomerRegister',
+            )
+          }
+        />
+      </Card>
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -126,99 +286,41 @@ export function LoginScreen({ route, navigation }: any) {
         </View>
 
         {/* ── Contenedor centralizado para tablets ── */}
-        <View style={[styles.innerContent, isTablet && styles.innerContentTablet]}>
+        <View
+          style={[styles.innerContent, isTablet && styles.innerContentTablet]}
+          onLayout={e => {
+            const w = e.nativeEvent.layout.width + 24;
+            if (w > 24 && Math.abs(w - pagerWidth) > 1) {
+              setPagerWidth(w);
+            }
+          }}>
           {/* ── Selector de rol con efecto Magnet ── */}
-          <MagnetRoleSwitch role={role} onChange={setRole} />
+          <MagnetRoleSwitch role={role} onChange={handleRoleChange} />
 
-          {/* ── Formulario ── */}
-          <Card style={[styles.form, isSmall && styles.formSmall]}>
-            <View style={styles.formHeader}>
-              <Text style={[styles.formTitle, isSmall && styles.formTitleSmall]}>
-                {role === 'store' ? 'Acceso para tenderos' : 'Acceso para clientes'}
-              </Text>
-              <Text style={[styles.formSubtitle, isSmall && styles.formSubtitleSmall]}>
-                {role === 'store'
-                  ? 'Administra tu tienda, tus clientes y tus cuentas por cobrar.'
-                  : 'Consulta tus fiados y movimientos de tu cuenta en tu tienda.'}
-              </Text>
+          {/* ── Formulario con scroll horizontal entre Cliente y Tendero ── */}
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled
+            directionalLockEnabled
+            keyboardShouldPersistTaps="handled"
+            onMomentumScrollEnd={handleMomentumScrollEnd}
+            style={{
+              width: pagerWidth,
+              marginHorizontal: -12,
+              marginTop: -6,
+              marginBottom: -14,
+              backgroundColor: 'transparent',
+            }}>
+            <View style={{ width: pagerWidth, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 14 }}>
+              {renderRoleCard('customer')}
             </View>
-            {role === 'store' ? (
-              <Input
-                label="Correo electrónico"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                placeholder="tutienda@mail.com"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordInputRef.current?.focus()}
-                blurOnSubmit={false}
-              />
-            ) : (
-              <Input
-                label="Número de identificación"
-                value={document}
-                onChangeText={setDocument}
-                keyboardType="number-pad"
-                placeholder="Tu cédula"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordInputRef.current?.focus()}
-                blurOnSubmit={false}
-              />
-            )}
-            <Input
-              ref={passwordInputRef}
-              label="Contraseña"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              placeholder="••••••••"
-              returnKeyType="done"
-              onSubmitEditing={onLogin}
-            />
-            <Pressable
-              onPress={() =>
-                navigation.navigate('ForgotPassword', {
-                  role,
-                  document: role === 'customer' ? document : undefined,
-                  email: role === 'store' ? email : undefined,
-                })
-              }
-              style={styles.forgotBtn}>
-              <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
-            </Pressable>
-            <Button
-              title={
-                loading
-                  ? 'Entrando…'
-                  : role === 'store'
-                    ? 'Entrar a mi tienda'
-                    : 'Ver mis fiados'
-              }
-              onPress={onLogin}
-              disabled={loading}
-            />
-
-            {/* ── Registro dentro del mismo recuadro ── */}
-            <View style={styles.registerWrap}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>¿Primera vez?</Text>
-              <View style={styles.divider} />
+            <View style={{ width: pagerWidth, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 14 }}>
+              {renderRoleCard('store')}
             </View>
-            <Button
-              title={
-                role === 'store'
-                  ? 'Crear mi tienda gratis'
-                  : 'Activar mi cuenta de cliente'
-              }
-              variant="secondary"
-              onPress={() =>
-                navigation.navigate(
-                  role === 'store' ? 'Register' : 'CustomerRegister',
-                )
-              }
-            />
-          </Card>
+          </ScrollView>
         </View>
 
         {/* ── Confianza y versión ── */}

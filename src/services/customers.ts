@@ -13,6 +13,7 @@ import {
   scheduleSync,
 } from './sync';
 import {getActiveStoreId} from './storeContext';
+import {syncWidgetCustomers} from './quickCreditWidget';
 
 /**
  * Consulta la lista de clientes con prioridad absoluta Offline-First (SQLite local como fuente de verdad).
@@ -42,7 +43,7 @@ export async function fetchCustomers(search?: string): Promise<Customer[]> {
     sql += ' ORDER BY current_balance DESC;';
     const rows = await getData(db, sql, params);
 
-    return rows.map((r: any) => ({
+    const mapped: Customer[] = rows.map((r: any) => ({
       id: r.server_id || r.local_id,
       local_id: r.local_id,
       server_id: r.server_id,
@@ -58,6 +59,12 @@ export async function fetchCustomers(search?: string): Promise<Customer[]> {
       estadoServidor: (r.sync_status || r.estadoServidor || 'synced') as any,
       created_at: r.created_at,
     }));
+
+    if (!search?.trim()) {
+      syncWidgetCustomers(mapped);
+    }
+
+    return mapped;
   } catch (_dbErr) {
     return [];
   }

@@ -19,6 +19,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import {Card} from '../components/ui/Card';
 import {Header} from '../components/ui/Header';
 import {DynamicBrandCurves} from '../components/ui/DynamicBrandCurves';
+import {FinancesTab} from '../components/ui/FinancesTab';
 import {MagnetFilterBar, type MagnetFilterOption} from '../components/ui/MagnetFilterBar';
 import {fetchCustomers} from '../services/customers';
 import {
@@ -58,6 +59,7 @@ export function StatsScreen({navigation}: any) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
+  const [financeSection, setFinanceSection] = useState<'cashflow' | 'fiados'>('cashflow');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [listSearch, setListSearch] = useState('');
   const scrollRef = useRef<ScrollView>(null);
@@ -184,7 +186,7 @@ export function StatsScreen({navigation}: any) {
   return (
     <View style={s.wrap}>
       <DynamicBrandCurves position="bottom-right" />
-      <Header title="Estadísticas" subtitle="Así va tu negocio y tus clientes" showCurve />
+      <Header title="Finanzas" subtitle="Control de ingresos, gastos y fiados" showCurve />
 
       <ScrollView
         ref={scrollRef}
@@ -195,7 +197,18 @@ export function StatsScreen({navigation}: any) {
         ]}
         showsVerticalScrollIndicator={false}>
 
-        {!stats && isLoading ? (
+        <MagnetFilterBar
+          options={[
+            {key: 'cashflow', label: 'Ingresos y Gastos'},
+            {key: 'fiados', label: 'Estadísticas de fiados'},
+          ]}
+          selectedKey={financeSection}
+          onSelect={key => setFinanceSection(key as 'cashflow' | 'fiados')}
+        />
+
+        {financeSection === 'cashflow' ? (
+          <FinancesTab />
+        ) : !stats && isLoading ? (
           <Card style={s.loadingCard}>
             <Text style={s.loadingText}>Calculando cartera y estadísticas…</Text>
           </Card>

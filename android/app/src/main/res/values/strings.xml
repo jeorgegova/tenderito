@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Tenderito</string>
+    <string name="widget_quick_credit_title">Fiado rápido</string>
+    <string name="widget_quick_credit_subtitle">Toca para fiar</string>
+    <string name="widget_quick_credit_description">Registra un nuevo fiado eligiendo cliente y valor desde tu pantalla de inicio.</string>
 </resources>

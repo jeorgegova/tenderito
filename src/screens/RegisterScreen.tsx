@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
   Image,
   Pressable,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
@@ -18,9 +19,13 @@ import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { useResponsive } from '../hooks/useResponsive';
 import { supabase } from '../lib/supabase';
+import { getFriendlySignUpError, EMAIL_ALREADY_REGISTERED_MESSAGE } from '../lib/authErrors';
+import { validateReferralCode, registerStoreReferral } from '../services/referrals';
 import { Colors } from '../theme';
 
-export function RegisterScreen({ navigation }: any) {
+const PENDING_REFERRAL_KEY = 'pending_referral_code';
+
+export function RegisterScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
   const { isSmall, isCompact, isTablet } = useResponsive();
   const [storeName, setStoreName] = useState('');
@@ -29,6 +34,9 @@ export function RegisterScreen({ navigation }: any) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [referralCode, setReferralCode] = useState('');
+  const [referralStatus, setReferralStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
+  const [referralMessage, setReferralMessage] = useState<string | null>(null);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -40,6 +48,60 @@ export function RegisterScreen({ navigation }: any) {
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
+  const referralRef = useRef<TextInput>(null);
+
+  const checkReferralCode = useCallback(async (codeToCheck: string): Promise<boolean> => {
+    const trimmed = codeToCheck.trim().toUpperCase();
+    if (!trimmed) {
+      setReferralStatus('idle');
+      setReferralMessage(null);
+      return true;
+    }
+    setReferralStatus('checking');
+    setReferralMessage(null);
+    const res = await validateReferralCode(trimmed);
+    if (res.valid) {
+      setReferralStatus('valid');
+      setReferralMessage(res.message || 'Código de referido válido');
+      return true;
+    }
+    setReferralStatus('invalid');
+    setReferralMessage(res.message || 'Código de referido no válido o inactivo');
+    return false;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const paramRef =
+      typeof route?.params?.ref === 'string'
+        ? route.params.ref.trim().toUpperCase()
+        : '';
+
+    const loadReferral = async () => {
+      if (paramRef) {
+        try {
+          await AsyncStorage.setItem(PENDING_REFERRAL_KEY, paramRef);
+        } catch {}
+        if (!active) return;
+        setReferralCode(paramRef);
+        await checkReferralCode(paramRef);
+        return;
+      }
+
+      try {
+        const stored = (await AsyncStorage.getItem(PENDING_REFERRAL_KEY))?.trim().toUpperCase() || '';
+        if (stored && active) {
+          setReferralCode(stored);
+          await checkReferralCode(stored);
+        }
+      } catch {}
+    };
+
+    loadReferral();
+    return () => {
+      active = false;
+    };
+  }, [route?.params?.ref, checkReferralCode]);
 
   const logoW = isSmall ? 175 : isCompact ? 200 : 220;
   const logoH = Math.round(logoW * (120 / 220));
@@ -126,10 +188,23 @@ export function RegisterScreen({ navigation }: any) {
       });
     }
 
+    const trimmedReferral = referralCode.trim().toUpperCase();
+    if (trimmedReferral && referralStatus !== 'valid') {
+      const isValidRef = await checkReferralCode(trimmedReferral);
+      if (!isValidRef) {
+        return showAlert({
+          title: 'Código de referido no válido',
+          message: 'El código de referido ingresado no es válido o está inactivo. Corrígelo o déjalo vacío para continuar.',
+          type: 'warning',
+        });
+      }
+    }
+
     setLoading(true);
     const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const cleanEmail = email.trim();
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: cleanEmail,
       password,
       options: {
         data: {
@@ -141,11 +216,49 @@ export function RegisterScreen({ navigation }: any) {
         },
       },
     });
-    if (error || !data.user) {
+
+    const isDuplicateIdentity =
+      !error &&
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0;
+
+    if (error || !data.user || isDuplicateIdentity) {
       setLoading(false);
+      const friendly = isDuplicateIdentity
+        ? { message: EMAIL_ALREADY_REGISTERED_MESSAGE, isAlreadyRegistered: true }
+        : getFriendlySignUpError(error?.message);
+
+      if (friendly.isAlreadyRegistered) {
+        return showAlert({
+          title: 'Correo ya registrado',
+          message: friendly.message,
+          type: 'info',
+          buttons: [
+            {
+              text: 'Iniciar sesión',
+              onPress: () =>
+                navigation.navigate('Login', {
+                  role: 'store',
+                  email: cleanEmail,
+                }),
+            },
+            {
+              text: 'Recuperar contraseña',
+              onPress: () =>
+                navigation.navigate('ForgotPassword', {
+                  role: 'store',
+                  email: cleanEmail,
+                }),
+            },
+            { text: 'Cerrar', style: 'cancel' },
+          ],
+        });
+      }
+
       return showAlert({
-        title: 'Error',
-        message: error?.message ?? 'No se pudo registrar',
+        title: 'No se pudo registrar',
+        message: friendly.message,
         type: 'destructive',
       });
     }
@@ -164,6 +277,26 @@ export function RegisterScreen({ navigation }: any) {
           .update({ phone: cleanPhone })
           .eq('owner_id', data.user.id);
       } catch (_sErr) {}
+
+      if (trimmedReferral) {
+        try {
+          const { data: storeRow } = await supabase
+            .from('stores')
+            .select('id')
+            .eq('owner_id', data.user.id)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (storeRow?.id) {
+            await registerStoreReferral(storeRow.id, trimmedReferral);
+          }
+        } catch (_rErr) {}
+      }
+
+      try {
+        await AsyncStorage.removeItem(PENDING_REFERRAL_KEY);
+      } catch {}
     }
 
     setLoading(false);
@@ -293,9 +426,49 @@ export function RegisterScreen({ navigation }: any) {
             error={confirmPasswordError}
             secureTextEntry
             placeholder="Repite tu contraseña"
-            returnKeyType="done"
-            onSubmitEditing={onRegister}
+            returnKeyType="next"
+            onSubmitEditing={() => referralRef.current?.focus()}
+            blurOnSubmit={false}
           />
+          <View>
+            <Input
+              ref={referralRef}
+              label="Código de referido (opcional)"
+              value={referralCode}
+              onChangeText={text => {
+                setReferralCode(text.toUpperCase());
+                setReferralStatus('idle');
+                setReferralMessage(null);
+              }}
+              onBlur={() => {
+                if (referralCode.trim()) {
+                  checkReferralCode(referralCode);
+                }
+              }}
+              error={
+                referralStatus === 'invalid'
+                  ? referralMessage || 'Código de referido no válido o inactivo'
+                  : undefined
+              }
+              autoCapitalize="characters"
+              placeholder="Ej: TND-482910"
+              returnKeyType="done"
+              onSubmitEditing={onRegister}
+            />
+            {referralStatus === 'checking' ? (
+              <Text style={{ fontSize: 12, color: Colors.textSecondary, marginTop: 4, fontWeight: '600' }}>
+                Validando código de referido…
+              </Text>
+            ) : null}
+            {referralStatus === 'valid' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                <Text style={{ fontSize: 12, color: '#16A34A', fontWeight: '700' }}>
+                  {referralMessage || 'Código de referido válido'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
 
           <PrivacyPolicyConsent
             accepted={acceptedPrivacy}

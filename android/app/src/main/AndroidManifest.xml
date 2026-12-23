@@ -44,6 +44,56 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="tenderito" />
+        </intent-filter>
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data
+                android:scheme="https"
+                android:host="tenderito.online"
+                android:pathPrefix="/register" />
+            <data
+                android:scheme="https"
+                android:host="tenderito.online"
+                android:pathPrefix="/registro" />
+            <data
+                android:scheme="https"
+                android:host="www.tenderito.online"
+                android:pathPrefix="/register" />
+            <data
+                android:scheme="https"
+                android:host="www.tenderito.online"
+                android:pathPrefix="/registro" />
+        </intent-filter>
       </activity>
+
+      <!-- Diálogo flotante del Widget: Nuevo fiado rápido -->
+      <activity
+        android:name=".QuickCreditWidgetActivity"
+        android:exported="false"
+        android:theme="@style/Theme.TenderitoWidgetDialog"
+        android:excludeFromRecents="true"
+        android:noHistory="true"
+        android:taskAffinity=""
+        android:windowSoftInputMode="adjustResize" />
+
+      <!-- Widget Nativo de Pantalla de Inicio: Fiado rápido -->
+      <receiver
+        android:name=".QuickCreditWidget"
+        android:exported="true"
+        android:label="@string/widget_quick_credit_title">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/quick_credit_widget_info" />
+      </receiver>
     </application>
 </manifest>

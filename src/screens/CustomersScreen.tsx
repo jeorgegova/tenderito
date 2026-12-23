@@ -154,15 +154,13 @@ export function CustomersScreen({ navigation }: any) {
             { key: 'all', label: `Todos (${data?.length ?? 0})` },
             {
               key: 'owing',
-              label: `Con deuda (${
-                (data ?? []).filter(c => Number(c.current_balance) > 0).length
-              })`,
+              label: `Con deuda (${(data ?? []).filter(c => Number(c.current_balance) > 0).length
+                })`,
             },
             {
               key: 'clear',
-              label: `Al día (${
-                (data ?? []).filter(c => Number(c.current_balance) === 0).length
-              })`,
+              label: `Al día (${(data ?? []).filter(c => Number(c.current_balance) === 0).length
+                })`,
             },
           ]}
           selectedKey={balanceFilter}
@@ -194,19 +192,19 @@ export function CustomersScreen({ navigation }: any) {
                 {search
                   ? 'Sin coincidencias'
                   : balanceFilter === 'owing'
-                  ? 'Sin clientes con deuda'
-                  : balanceFilter === 'clear'
-                  ? 'Sin clientes al día'
-                  : 'Sin clientes registrados'}
+                    ? 'Sin clientes con deuda'
+                    : balanceFilter === 'clear'
+                      ? 'Sin clientes al día'
+                      : 'Sin clientes registrados'}
               </Text>
               <Text style={styles.emptySub}>
                 {search
                   ? 'No encontramos clientes con esa búsqueda. Revisa el nombre o escribe la cédula.'
                   : balanceFilter === 'owing'
-                  ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
-                  : balanceFilter === 'clear'
-                  ? 'Todos tus clientes tienen saldo pendiente en este momento.'
-                  : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
+                    ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
+                    : balanceFilter === 'clear'
+                      ? 'Todos tus clientes tienen saldo pendiente en este momento.'
+                      : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
               </Text>
             </Card>
           ) : null

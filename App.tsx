@@ -1,8 +1,9 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import React, {useEffect, useState} from 'react';
-import {StatusBar, AppState, DeviceEventEmitter} from 'react-native';
+import {StatusBar, AppState, DeviceEventEmitter, Linking} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, type LinkingOptions} from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getMessaging,
   getToken,
@@ -21,6 +22,8 @@ import {Toast} from './src/components/ui/Toast';
 import {SplashScreen} from './src/components/ui/SplashScreen';
 import {supabase} from './src/lib/supabase';
 import {register_fcm_token, syncPendingDeviceToken} from './src/services/deviceService';
+import {flushPendingWidgetCredits} from './src/services/quickCreditWidget';
+import {createCredit} from './src/services/credits';
 import {AuthProvider} from './src/context/AuthContext';
 import {SwipeNavigationProvider} from './src/context/SwipeNavigationContext';
 import {queryClient} from './src/lib/queryClient';
@@ -185,8 +188,25 @@ function useFirebaseNotifications() {
     };
 
     // Actualizar consultas al regresar a la app desde segundo plano
+    const syncWidgetQueueAndRefresh = () => {
+      flushPendingWidgetCredits(createCredit)
+        .then(count => {
+          if (count > 0) {
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            queryClient.invalidateQueries({ queryKey: ['total-receivable'] });
+            queryClient.invalidateQueries({ queryKey: ['overdue'] });
+            queryClient.invalidateQueries({ queryKey: ['stats'] });
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncWidgetQueueAndRefresh();
+
     const appStateSub = AppState.addEventListener('change', nextState => {
       if (nextState === 'active') {
+        syncWidgetQueueAndRefresh();
         queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
         queryClient.invalidateQueries({ queryKey: ['customers'] });
         queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -246,6 +266,84 @@ function useFirebaseNotifications() {
 }
 
 
+const PENDING_REFERRAL_KEY = 'pending_referral_code';
+
+function extractReferralCodeFromUrl(url: string | null): string | null {
+  if (!url) return null;
+  const match = url.match(/[?&]ref=([^&#]+)/i);
+  if (!match?.[1]) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim().toUpperCase();
+    return decoded || null;
+  } catch {
+    const fallback = match[1].trim().toUpperCase();
+    return fallback || null;
+  }
+}
+
+function normalizeRegistroUrl(url: string): string {
+  return url.replace(
+    /^((?:https?:\/\/(?:www\.)?tenderito\.online|tenderito:\/?)\/?)registro(?=[/?#]|$)/i,
+    '$1register',
+  );
+}
+
+async function savePendingReferralFromUrl(url: string | null) {
+  const ref = extractReferralCodeFromUrl(url);
+  if (ref) {
+    try {
+      await AsyncStorage.setItem(PENDING_REFERRAL_KEY, ref);
+    } catch {}
+  }
+}
+
+const linking: LinkingOptions<any> = {
+  prefixes: [
+    'tenderito://',
+    'https://tenderito.online',
+    'https://www.tenderito.online',
+  ],
+  config: {
+    screens: {
+      Login: 'login',
+      Register: {
+        path: 'register',
+        parse: {
+          ref: (value: string) => value.trim().toUpperCase(),
+        },
+      },
+      CustomerRegister: 'customer-register',
+      ForgotPassword: 'forgot-password',
+      NewCredit: {
+        path: 'new-credit',
+        parse: {
+          customerId: (value: string) => value,
+          amount: (value: string) => value,
+          concept: (value: string) => {
+            try {
+              return decodeURIComponent(value);
+            } catch {
+              return value;
+            }
+          },
+        },
+      },
+    },
+  },
+  async getInitialURL() {
+    const url = await Linking.getInitialURL();
+    await savePendingReferralFromUrl(url);
+    return url ? normalizeRegistroUrl(url) : url;
+  },
+  subscribe(listener) {
+    const subscription = Linking.addEventListener('url', ({url}) => {
+      savePendingReferralFromUrl(url);
+      listener(normalizeRegistroUrl(url));
+    });
+    return () => subscription.remove();
+  },
+};
+
 function AppContent() {
   useDatabase();
   useSync();
@@ -253,7 +351,7 @@ function AppContent() {
 
   return (
     <SwipeNavigationProvider>
-      <NavigationContainer>
+      <NavigationContainer linking={linking}>
         <RootNavigator />
       </NavigationContainer>
       <AlertModal />

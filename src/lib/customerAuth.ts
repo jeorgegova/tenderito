@@ -33,10 +33,19 @@ export function getFriendlyActivationError(
   }
 
   if (
-    msg.includes('password') &&
-    (msg.includes('least') || msg.includes('weak') || msg.includes('short'))
+    msg.includes('already registered') ||
+    msg.includes('already exists') ||
+    msg.includes('ya está registrado')
   ) {
-    return 'La contraseña es muy corta o insegura. Debe tener al menos 6 caracteres.';
+    return 'Este correo electrónico ya está registrado en Tenderito. Inicia sesión con tu cuenta o usa la opción de recuperar contraseña.';
+  }
+
+  if (
+    msg.includes('password should be at least') ||
+    msg.includes('weak password') ||
+    (msg.includes('password') && (msg.includes('least') || msg.includes('short')))
+  ) {
+    return 'La contraseña debe tener al menos 6 caracteres.';
   }
 
   if (
@@ -44,7 +53,7 @@ export function getFriendlyActivationError(
     msg.includes('too many requests') ||
     msg.includes('429')
   ) {
-    return 'Has hecho demasiados intentos seguidos. Por favor espera un par de minutos e intenta de nuevo.';
+    return 'Se realizaron demasiados intentos. Espera un momento e intenta de nuevo.';
   }
 
   if (
@@ -56,8 +65,12 @@ export function getFriendlyActivationError(
     return 'No pudimos conectarnos a internet. Revisa tu conexión Wi-Fi o datos móviles e intenta de nuevo.';
   }
 
-  if (msg.includes('invalid') && msg.includes('email')) {
-    return 'El número de documento debe contener solo números, sin letras ni espacios.';
+  if (
+    msg.includes('invalid email') ||
+    msg.includes('unable to validate email') ||
+    (msg.includes('invalid') && msg.includes('email'))
+  ) {
+    return 'El correo electrónico ingresado no es válido.';
   }
 
   return 'No pudimos completar la solicitud en este momento. Verifica tus datos e intenta de nuevo.';

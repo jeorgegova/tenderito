@@ -1649,28 +1649,22 @@ export function CustomerHomeScreen() {
               <View
                 style={[
                   styles.heroCard,
-                  allClear ? styles.heroCardClear : styles.heroCardDebt,
+                  styles.heroCardDebt,
                 ]}>
                 <View
                   pointerEvents="none"
-                  style={[
-                    styles.heroBgCurve1,
-                    allClear && styles.heroBgCurveClear,
-                  ]}
+                  style={styles.heroBgCurve1}
                 />
                 <View
                   pointerEvents="none"
-                  style={[
-                    styles.heroBgCurve2,
-                    allClear && styles.heroBgCurveClear,
-                  ]}
+                  style={styles.heroBgCurve2}
                 />
 
                 <View style={styles.heroTop}>
                   <View
                     style={[
                       styles.heroIconBox,
-                      allClear ? styles.heroIconBoxClear : styles.heroIconBoxDebt,
+                      styles.heroIconBoxDebt,
                     ]}>
                     <Ionicons
                       name={allClear ? 'checkmark-circle' : 'wallet'}
@@ -1681,7 +1675,7 @@ export function CustomerHomeScreen() {
                   <Text
                     style={[
                       styles.heroLabel,
-                      allClear ? styles.heroLabelClear : styles.heroLabelDebt,
+                      styles.heroLabelDebt,
                     ]}>
                     {allClear
                       ? '¡ESTÁS AL DÍA EN TUS PAGOS!'
@@ -1694,7 +1688,7 @@ export function CustomerHomeScreen() {
                   formatter={formatCOP}
                   style={[
                     styles.heroAmount,
-                    allClear ? styles.heroAmountClear : styles.heroAmountDebt,
+                    styles.heroAmountDebt,
                     isSmall && styles.heroAmountSmall,
                   ]}
                   numberOfLines={1}
@@ -1705,17 +1699,19 @@ export function CustomerHomeScreen() {
                 <View
                   style={[
                     styles.heroFooterCapsule,
-                    allClear ? styles.heroFooterCapsuleClear : styles.heroFooterCapsuleDebt,
+                    styles.heroFooterCapsuleDebt,
                   ]}>
-                  <Ionicons
-                    name={allClear ? 'sparkles' : 'storefront-outline'}
-                    size={15}
-                    color="#FFFFFF"
-                  />
+                  {!allClear && (
+                    <Ionicons
+                      name="storefront-outline"
+                      size={15}
+                      color="#FFFFFF"
+                    />
+                  )}
                   <Text
                     style={[
                       styles.heroHelpText,
-                      allClear ? styles.heroHelpTextClear : styles.heroHelpTextDebt,
+                      styles.heroHelpTextDebt,
                     ]}>
                     {allClear
                       ? 'No tienes ninguna deuda pendiente. ¡Felicitaciones!'
@@ -2949,8 +2945,8 @@ const styles = StyleSheet.create({
     borderColor: '#FECACA',
   },
   storeBalanceBoxPaid: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
+    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.primaryMid,
   },
   storeBalanceLabel: {
     fontSize: 11,
@@ -2961,7 +2957,7 @@ const styles = StyleSheet.create({
     color: Colors.destructive,
   },
   storeBalanceLabelPaid: {
-    color: '#15803D',
+    color: Colors.primaryDark,
   },
   storeBalanceAmount: {
     fontSize: 32,
@@ -2975,7 +2971,7 @@ const styles = StyleSheet.create({
     color: Colors.destructive,
   },
   storeBalanceAmountPaid: {
-    color: '#15803D',
+    color: Colors.primary,
   },
   storeBalanceHelp: {
     fontSize: 12.5,
@@ -2987,7 +2983,7 @@ const styles = StyleSheet.create({
     color: '#991B1B',
   },
   storeBalanceHelpPaid: {
-    color: '#166534',
+    color: Colors.primaryDark,
   },
   notebookTitleRow: {
     flexDirection: 'row',

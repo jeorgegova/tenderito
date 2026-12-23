@@ -11,8 +11,13 @@ import NetInfo from '@react-native-community/netinfo';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { performLogout } from '../lib/session';
+import { queryClient } from '../lib/queryClient';
+import { useStore } from '../store/useStore';
 import { handleUserSessionSwitch } from '../services/accountSync';
 import { showAlert } from '../components/ui/AlertModal';
+import { isStoreInactive, showInactiveStoreAlert } from '../services/storeStatus';
+import { clearWidgetCustomers, syncWidgetSession } from '../services/quickCreditWidget';
+import { getActiveStoreId } from '../services/storeContext';
 import {
   saveOfflineSession,
   markExplicitLogout,
@@ -43,6 +48,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userType, setUserType] = useState<UserType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const sessionExpiredNotifiedRef = useRef(false);
+  const userRef = useRef<User | null>(user);
+  const userTypeRef = useRef<UserType | null>(userType);
+
+  useEffect(() => {
+    userRef.current = user;
+    userTypeRef.current = userType;
+  }, [user, userType]);
+
+  const handleInactiveStore = useCallback(async () => {
+    await markExplicitLogout();
+    clearWidgetCustomers();
+    setSession(null);
+    setUser(null);
+    setUserType(null);
+    setIsLoading(false);
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+    try {
+      queryClient.clear();
+      useStore.getState().setProfile(null);
+      useStore.getState().setCustomerSearch('');
+    } catch {}
+    showInactiveStoreAlert();
+  }, []);
 
   const notifySessionExpired = useCallback(async () => {
     await markExplicitLogout();
@@ -64,6 +94,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const currentUser = nextSession.user;
       const type = resolveUserType(currentUser);
 
+      // Bloquear acceso a tiendas inactivas ANTES de actualizar estado o guardar sesión offline
+      if (type === 'customer') {
+        clearWidgetCustomers();
+      } else if (currentUser.id) {
+        const inactive = await isStoreInactive(currentUser.id);
+        if (inactive) {
+          await handleInactiveStore();
+          return;
+        }
+      }
+
       setSession(nextSession);
       setUser(currentUser);
       setUserType(type);
@@ -80,6 +121,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await handleUserSessionSwitch(currentUser.id, type);
         } catch (err) {
           console.warn('[AuthContext] Error verificando usuario asociado:', err);
+        }
+
+        if (type === 'store' && nextSession.access_token) {
+          getActiveStoreId()
+            .then(storeId => {
+              if (storeId) {
+                syncWidgetSession({
+                  accessToken: nextSession.access_token,
+                  refreshToken: nextSession.refresh_token,
+                  userId: currentUser.id,
+                  storeId,
+                });
+              }
+            })
+            .catch(() => {});
         }
       }
     } else {
@@ -272,6 +328,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleAppStateChange = (state: AppStateStatus) => {
       if (state === 'active') {
         supabase.auth.startAutoRefresh();
+        const activeUser = userRef.current;
+        if (activeUser?.id && userTypeRef.current === 'store') {
+          isStoreInactive(activeUser.id)
+            .then(inactive => {
+              if (inactive && mounted) {
+                handleInactiveStore();
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         supabase.auth.stopAutoRefresh();
       }
@@ -287,7 +353,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
       appStateSubscription.remove();
     };
-  }, [applySession]);
+  }, [applySession, handleInactiveStore]);
 
   const signOut = useCallback(async () => {
     await markExplicitLogout();
