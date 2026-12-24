@@ -1,14 +1,15 @@
 import NetInfo from '@react-native-community/netinfo';
 import {showAlert} from '../components/ui/AlertModal';
 import {showLogoutConfirmModal} from '../components/ui/LogoutConfirmModal';
-import {clearLocalDatabase, getDbConnection} from '../database/db';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {clearLocalDatabase, executeQuery, getDbConnection} from '../database/db';
 import {useStore} from '../store/useStore';
 import {supabase} from './supabase';
 import {unregister_fcm_token} from '../services/deviceService';
 import {queryClient} from './queryClient';
 import {clearStoreContext, setLastAuthUserId} from '../services/storeContext';
 import {countPendingLocalItems, syncAll} from '../services/sync';
-import {markExplicitLogout} from '../services/sessionPersistence';
+import {markExplicitLogout, EXPLICIT_LOGOUT_STORAGE_KEY} from '../services/sessionPersistence';
 import {clearWidgetCustomers} from '../services/quickCreditWidget';
 
 /** Mensaje de confirmación para el acceso de clientes (portal). */
@@ -90,6 +91,85 @@ export async function performLogout(clearLocalData = false): Promise<void> {
  * 4. Si no hay conexión o la sincronización no confirma todos los pendientes, IMPIDE el cierre de sesión
  *    para evitar que el usuario pierda fiados o abonos registrados offline.
  */
+export async function performClearDataAndLogout(): Promise<void> {
+  try {
+    await markExplicitLogout();
+
+    await unregister_fcm_token().catch(() => {});
+
+    try {
+      await clearLocalDatabase();
+      const db = await getDbConnection();
+      await executeQuery(db, 'DELETE FROM subscription_plans;');
+    } catch (_dbErr) {}
+
+    try {
+      await clearStoreContext();
+      await setLastAuthUserId(null);
+    } catch (_ctxErr) {}
+
+    try {
+      await supabase.auth.signOut({scope: 'local'});
+    } catch (_sErr) {}
+
+    clearWidgetCustomers();
+    queryClient.clear();
+    useStore.getState().setProfile(null);
+    useStore.getState().setCustomerSearch('');
+
+    try {
+      await AsyncStorage.clear();
+      await AsyncStorage.setItem(EXPLICIT_LOGOUT_STORAGE_KEY, 'true');
+    } catch (_asErr) {}
+  } catch (error: any) {
+    showAlert({
+      title: 'No se pudieron limpiar los datos',
+      message: error?.message,
+      type: 'destructive',
+    });
+  }
+}
+
+export async function confirmClearDataAndLogout(): Promise<void> {
+  const {pendingCount} = await checkPendingSyncStatus();
+
+  if (pendingCount > 0) {
+    showAlert({
+      title: '¿Limpiar todos los datos?',
+      message: `Tienes ${pendingCount} operación(es) sin sincronizar en este dispositivo. Si limpias los datos ahora, esos cambios locales se perderán permanentemente y se cerrará tu sesión. Tu información ya guardada en la nube no se verá afectada.`,
+      type: 'warning',
+      buttons: [
+        {text: 'Cancelar', style: 'cancel'},
+        {
+          text: 'Borrar y salir',
+          style: 'destructive',
+          onPress: () => {
+            performClearDataAndLogout();
+          },
+        },
+      ],
+    });
+    return;
+  }
+
+  showAlert({
+    title: '¿Limpiar datos y cerrar sesión?',
+    message:
+      'Se cerrará tu sesión y se borrarán todos los datos locales, caché y base de datos de este dispositivo. Tu información en la nube seguirá segura y podrás volver a iniciar sesión cuando quieras.',
+    type: 'warning',
+    buttons: [
+      {text: 'Cancelar', style: 'cancel'},
+      {
+        text: 'Limpiar y salir',
+        style: 'destructive',
+        onPress: () => {
+          performClearDataAndLogout();
+        },
+      },
+    ],
+  });
+}
+
 export async function confirmLogout(options: LogoutOptions = {}): Promise<void> {
   const {
     title,

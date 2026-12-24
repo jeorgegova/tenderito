@@ -12,7 +12,7 @@ import { MonochromeIcon } from '../components/ui/MonochromeIcon';
 import { EditStoreModal } from '../components/ui/EditStoreModal';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
-import { confirmLogout } from '../lib/session';
+import { confirmLogout, confirmClearDataAndLogout } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { useResponsive } from '../hooks/useResponsive';
 import { Colors } from '../theme';
@@ -591,6 +591,28 @@ export function ProfileScreen({ navigation }: any) {
         ) : null}
 
         <Button title="Cerrar sesión" icon="logout" variant="secondary" onPress={logout} style={styles.logout} />
+
+        <TouchableOpacity
+          onPress={() => confirmClearDataAndLogout()}
+          activeOpacity={0.75}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: '#FEF2F2',
+            borderWidth: 1,
+            borderColor: '#FECACA',
+            borderRadius: 14,
+            paddingVertical: 12,
+            paddingHorizontal: 16,
+            marginTop: 4,
+          }}>
+          <Ionicons name="trash-outline" size={16} color={Colors.destructive} />
+          <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.destructive }}>
+            Limpiar datos y caché
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           onPress={async () => {

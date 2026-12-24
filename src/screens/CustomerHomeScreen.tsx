@@ -36,7 +36,7 @@ import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { MagnetFilterBar } from '../components/ui/MagnetFilterBar';
 import { showAlert } from '../utils/alert';
-import { confirmLogout, CUSTOMER_LOGOUT_MESSAGE } from '../lib/session';
+import { confirmLogout, confirmClearDataAndLogout, CUSTOMER_LOGOUT_MESSAGE } from '../lib/session';
 import { fetchCustomerPortal, fetchCustomerMonthlyCounts } from '../services/customerPortal';
 import { computeCreditPaymentStatuses } from '../utils/creditStatus';
 import { Colors, Radius, formatCOP } from '../theme';
@@ -1879,6 +1879,27 @@ export function CustomerHomeScreen() {
                 onPress={handleLogout}
                 style={styles.footerLogoutBtn}
               />
+              <TouchableOpacity
+                onPress={() => confirmClearDataAndLogout()}
+                activeOpacity={0.75}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  backgroundColor: '#FEF2F2',
+                  borderWidth: 1,
+                  borderColor: '#FECACA',
+                  borderRadius: 12,
+                  paddingVertical: 9,
+                  paddingHorizontal: 16,
+                  marginBottom: 4,
+                }}>
+                <Ionicons name="trash-outline" size={15} color={Colors.destructive} />
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: Colors.destructive }}>
+                  Limpiar datos y caché
+                </Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
                   const msg = encodeURIComponent('Hola, necesito ayuda con mi cuenta de cliente en Tenderito.');
